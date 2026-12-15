@@ -27,7 +27,8 @@
       let best = -1, bestMask = 0, bestCnt = 10;
       for (let i = k; i < empty.length; i++) {
         const [r, c] = empty[i], b = (r / 3 | 0) * 3 + (c / 3 | 0);
-        const mask = ~(row[r] | col[c] | box[b]) & 0x1ff;
+        // 候选位掩码：只保留 1..9（bit1..bit9 → 0x3FE），避免把 bit0 当作"数字 0"或漏掉数字 9
+        const mask = ~(row[r] | col[c] | box[b]) & 0x3fe;
         const cnt = bitCount(mask);
         if (cnt < bestCnt) { bestCnt = cnt; best = i; bestMask = mask; if (cnt <= 1) break; }
       }
@@ -72,29 +73,93 @@
     return g;
   }
 
-  /* ---- 挖空：保证唯一解 ---- */
-  function makePuzzle(targetBlanks) {
-    const sol = generateSolution();
-    const puzzle = sol.map(r => r.slice());
-    const cells = H.shuffle(Array.from({ length: 81 }, (_, i) => i));
-    let blanks = 0;
-    for (const idx of cells) {
-      if (blanks >= targetBlanks) break;
-      const r = idx / 9 | 0, c = idx % 9;
-      const backup = puzzle[r][c];
-      puzzle[r][c] = 0;
-      const test = puzzle.map(x => x.slice());
-      if (countSolutions(test, 2) === 1) blanks++;
-      else puzzle[r][c] = backup;
+  /* ---- 逻辑难度评级：只用「唯一余数 (naked single)」「隐性唯一 (hidden single)」
+         两种人类基础技巧能否解完。能解完 = 偏易；必须借助更高级技巧/试数 = 偏难。 ---- */
+  function singlesSolve(grid) {
+    const a = grid.map(r => r.slice());
+    const row = new Array(9).fill(0), col = new Array(9).fill(0), box = new Array(9).fill(0);
+    let empty = 0;
+    for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
+      const v = a[r][c];
+      if (v) { const b = (r / 3 | 0) * 3 + (c / 3 | 0), bit = 1 << v; row[r] |= bit; col[c] |= bit; box[b] |= bit; }
+      else empty++;
     }
-    return { puzzle, solution: sol };
+    const cand = (r, c) => ~(row[r] | col[c] | box[(r / 3 | 0) * 3 + (c / 3 | 0)]) & 0x3fe;
+    const put = (r, c, v) => { const b = (r / 3 | 0) * 3 + (c / 3 | 0), bit = 1 << v; a[r][c] = v; row[r] |= bit; col[c] |= bit; box[b] |= bit; empty--; };
+    while (empty > 0) {
+      let progressed = false;
+      // 1) 唯一余数
+      for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) if (!a[r][c]) {
+        const m = cand(r, c), n = bitCount(m);
+        if (n === 0) return false;
+        if (n === 1) { put(r, c, Math.log2(m) | 0); progressed = true; }
+      }
+      if (progressed) continue;
+      // 2) 隐性唯一：某个数字在一行/一列/一宫里只剩一个可放的位置
+      for (let u = 0; u < 27 && !progressed; u++) {
+        for (let v = 1; v <= 9 && !progressed; v++) {
+          const bit = 1 << v;
+          let pos = -1, cnt = 0;
+          for (let i = 0; i < 9; i++) {
+            const r = u < 9 ? u : u < 18 ? i : ((u - 18) / 3 | 0) * 3 + (i / 3 | 0);
+            const c = u < 9 ? i : u < 18 ? u - 9 : ((u - 18) % 3) * 3 + (i % 3);
+            if (a[r][c] === v) { cnt = -1; break; }
+            if (!a[r][c] && (cand(r, c) & bit)) { cnt++; pos = r * 9 + c; }
+          }
+          if (cnt === 1) { put((pos / 9 | 0), pos % 9, v); progressed = true; }
+        }
+      }
+      if (!progressed) return false;
+    }
+    return true;
+  }
+
+  /* ---- 挖空：保证唯一解 ----
+     单轮贪心挖空经常达不到目标空格数（后面想挖的格子被前面已挖的格子"锁死"），
+     这里采用「多轮重排再挖 + 多次重试取最优」，在几毫秒内稳定逼近目标难度。
+     grade：
+       'singles'  → 题目必须能只用唯一余数/隐性唯一解完（入门、进阶，不靠猜）
+       'advanced' → 题目必须无法只用基础技巧解完（挑战、大师，需要更高级推理或试数）
+       'any'      → 只要求唯一解（默认） */
+  function makePuzzle(targetBlanks, grade) {
+    grade = grade || 'any';
+    const MAX_ATTEMPTS = grade === 'any' ? 30 : 60;
+    let bestAny = null, bestGraded = null;
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+      const sol = generateSolution();
+      const puzzle = sol.map(r => r.slice());
+      let blanks = 0;
+      while (blanks < targetBlanks) {
+        let removedThisRound = 0;
+        for (const idx of H.shuffle(Array.from({ length: 81 }, (_, i) => i))) {
+          if (blanks >= targetBlanks) break;
+          const r = idx / 9 | 0, c = idx % 9;
+          if (!puzzle[r][c]) continue;
+          const backup = puzzle[r][c];
+          puzzle[r][c] = 0;
+          if (countSolutions(puzzle, 2) === 1) { blanks++; removedThisRound++; }
+          else puzzle[r][c] = backup;
+        }
+        if (removedThisRound === 0) break;   // 本轮一格都挖不动 → 此解已挖到局部极限
+      }
+      const cand = { puzzle: puzzle.map(r => r.slice()), solution: sol, blanks };
+      if (!bestAny || blanks > bestAny.blanks) bestAny = cand;
+      const ok = grade === 'singles' ? singlesSolve(cand.puzzle)
+        : grade === 'advanced' ? !singlesSolve(cand.puzzle)
+        : true;
+      if (ok) {
+        if (!bestGraded || blanks > bestGraded.blanks) bestGraded = cand;
+        if (blanks >= targetBlanks) break;   // 达到目标空格数且满足难度评级
+      }
+    }
+    return bestGraded || bestAny;
   }
 
   const LEVELS = [
-    { id: 'easy',   label: '入门', blanks: 40 },
-    { id: 'medium', label: '进阶', blanks: 48 },
-    { id: 'hard',   label: '挑战', blanks: 54 },
-    { id: 'expert', label: '大师', blanks: 58 }
+    { id: 'easy',   label: '入门', blanks: 40, grade: 'singles' },
+    { id: 'medium', label: '进阶', blanks: 48, grade: 'singles' },
+    { id: 'hard',   label: '挑战', blanks: 54, grade: 'advanced' },
+    { id: 'expert', label: '大师', blanks: 58, grade: 'advanced' }
   ];
 
   Hub.registerGame({
@@ -111,10 +176,12 @@
       '填错的数字会标红。全部填对即通关，用时越短越好。'
     ],
     icon: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg>',
+    /* 纯算法导出（供自动化验证脚本调用） */
+    algo: { countSolutions, generateSolution, makePuzzle, singlesSolve },
 
     init: function (stage, levelId, ctx) {
       const level = LEVELS.find(l => l.id === levelId) || LEVELS[0];
-      const { puzzle, solution } = makePuzzle(level.blanks);
+      const { puzzle, solution } = makePuzzle(level.blanks, level.grade);
       const grid = puzzle.map(r => r.slice());
       const notes = Array.from({ length: 9 }, () => Array.from({ length: 9 }, () => new Set()));
       let selected = null, noteMode = false, mistakes = 0;
@@ -223,7 +290,7 @@
         if (won || !selected) { if (!selected) H.toast('请先选中一个格子'); return; }
         const [r, c] = selected;
         if (puzzle[r][c]) { H.toast('这是题目给定的数字'); return; }
-        history.push({ r, c, v: grid[r][c], notes: new Set(notes[r][c]) });
+        history.push({ r, c, v: grid[r][c], notes: new Set(notes[r][c]), mistakes });
         if (noteMode && n !== 0) {
           if (notes[r][c].has(n)) notes[r][c].delete(n); else notes[r][c].add(n);
           grid[r][c] = 0;
@@ -242,15 +309,22 @@
         const h = history.pop();
         grid[h.r][h.c] = h.v;
         notes[h.r][h.c] = h.notes;
+        mistakes = h.mistakes;   // 撤销同时回滚错误计数，保持状态一致
         renderAll(); select(h.r, h.c); refreshStats();
       }
       function hint() {
         if (won) return;
-        const empties = [];
-        for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) if (grid[r][c] !== solution[r][c]) empties.push([r, c]);
-        if (!empties.length) return;
-        const [r, c] = H.pick(empties);
-        history.push({ r, c, v: grid[r][c], notes: new Set(notes[r][c]) });
+        // 优先给当前选中的格子提示；未选中（或已填对）时随机挑一个空格/错格
+        let target = null;
+        if (selected && grid[selected[0]][selected[1]] !== solution[selected[0]][selected[1]]) target = selected;
+        if (!target) {
+          const empties = [];
+          for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) if (grid[r][c] !== solution[r][c]) empties.push([r, c]);
+          if (!empties.length) return;
+          target = H.pick(empties);
+        }
+        const [r, c] = target;
+        history.push({ r, c, v: grid[r][c], notes: new Set(notes[r][c]), mistakes });
         grid[r][c] = solution[r][c]; notes[r][c].clear();
         renderAll(); select(r, c); refreshStats(); checkWin();
         H.toast('已填入一个正确数字');

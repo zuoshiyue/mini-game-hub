@@ -9,6 +9,7 @@
   let currentGame = null;      // 当前游戏定义
   let currentLevel = null;     // 当前难度 id
   let instance = null;         // 当前游戏实例
+  let winTimer = null;         // 延迟弹出结算弹层的定时器（切局/回首页时必须取消）
 
   const homeView = $('#homeView');
   const gameView = $('#gameView');
@@ -53,6 +54,8 @@
 
   /* ---------- 路由 ---------- */
   function showHome() {
+    clearWinTimer();
+    closeModal();
     if (instance && instance.destroy) { instance.destroy(); instance = null; }
     currentGame = null;
     gameView.classList.remove('active');
@@ -99,6 +102,8 @@
   }
 
   function startGame() {
+    clearWinTimer();
+    if (instance && instance.destroy) { instance.destroy(); instance = null; }
     statRow.innerHTML = '';
     boardHost.innerHTML = '';
     actionRow.innerHTML = '';
@@ -129,18 +134,24 @@
   /* ---------- 弹层 ---------- */
   const backdrop = $('#modalBackdrop');
   const modalBody = $('#modalBody');
+  function clearWinTimer() {
+    if (winTimer) { clearTimeout(winTimer); winTimer = null; }
+  }
   function openModal(html) {
+    clearWinTimer();                 // 已有新弹层要开，作废尚未触发的结算弹层
     modalBody.innerHTML = html;
     backdrop.hidden = false;
   }
-  function closeModal() { backdrop.hidden = true; }
+  function closeModal() { clearWinTimer(); backdrop.hidden = true; }
   $('#modalClose').addEventListener('click', closeModal);
   backdrop.addEventListener('click', e => { if (e.target === backdrop) closeModal(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !backdrop.hidden) closeModal(); });
 
   function showWin(info) {
+    clearWinTimer();
     if (info.lost) {
-      setTimeout(() => {
+      winTimer = setTimeout(() => {
+        winTimer = null;
         openModal(`
           <div class="win-badge" style="color:var(--danger);border-color:var(--danger);background:color-mix(in srgb,var(--danger) 12%,transparent)">
             <svg viewBox="0 0 24 24"><path d="M12 8v5m0 3h.01"/><circle cx="12" cy="12" r="9"/></svg>
@@ -154,7 +165,8 @@
       return;
     }
     H.confetti();
-    setTimeout(() => {
+    winTimer = setTimeout(() => {
+      winTimer = null;
       const statsHtml = Object.entries(info.stats || {}).map(([k, v]) => {
         const names = { time: '用时', moves: '步数', pushes: '推动', mistakes: '错误', score: '分数' };
         const val = k === 'time' ? v + 's' : v;
@@ -228,7 +240,17 @@
   document.querySelectorAll('[data-nav="home"]').forEach(a => {
     a.addEventListener('click', e => { e.preventDefault(); showHome(); });
   });
-  window.addEventListener('popstate', () => showHome());
+  // 地址栏 hash 变化 / 前进后退：按 hash 路由（#游戏id 进游戏，其余回首页）
+  function routeFromLocation() {
+    const h = location.hash.replace('#', '');
+    if (H.games[h]) {
+      if (!currentGame || currentGame.id !== h) openGame(h);
+    } else if (currentGame || !homeView.classList.contains('active')) {
+      showHome();
+    }
+  }
+  window.addEventListener('popstate', routeFromLocation);
+  window.addEventListener('hashchange', routeFromLocation);
 
   /* ---------- 深链启动 ---------- */
   const hash = location.hash.replace('#', '');

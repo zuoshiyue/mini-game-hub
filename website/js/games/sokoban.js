@@ -99,16 +99,18 @@
     }
   ];
 
+  /* minPush/maxPush：该难度要求的最少推动次数区间（用求解器实测校准难度，
+     避免"逆向拉了很多步但一步就能推回去"的伪难题）。 */
   const LEVELS = [
-    { id: 'easy',   label: '入门', tmpl: [0, 1],  pulls: 6,  desc: '2 个箱子' },
-    { id: 'medium', label: '进阶', tmpl: [2, 3],  pulls: 12, desc: '3 个箱子' },
-    { id: 'hard',   label: '高手', tmpl: [4, 5],  pulls: 20, desc: '4 个箱子' }
+    { id: 'easy',   label: '入门', tmpl: [0, 1],  pulls: 6,  minPush: 2, maxPush: 4,  desc: '2 个箱子' },
+    { id: 'medium', label: '进阶', tmpl: [2, 3],  pulls: 12, minPush: 4, maxPush: 8,  desc: '3 个箱子' },
+    { id: 'hard',   label: '高手', tmpl: [4, 5],  pulls: 20, minPush: 8, maxPush: 16, desc: '4 个箱子' }
   ];
 
   function key(r, c) { return r + ',' + c; }
 
-  /* ---- 从模板生成一关：逆向拉箱子保证可解 ---- */
-  function generateLevel(level) {
+  /* ---- 逆向拉箱子构造一个候选关卡（结构合法、天然可解） ---- */
+  function buildCandidate(level) {
     for (let attempt = 0; attempt < 40; attempt++) {
       const t = TEMPLATES[H.pick(level.tmpl)];
       const R = t.size[1], C = t.size[0];
@@ -158,13 +160,37 @@
 
       // 随机镜像 / 旋转变换，增加视觉变化
       const transform = H.randInt(0, 3);
-      const state = transformState({ walls, boxes, goals, player, R, C }, transform);
-
-      // BFS 可解性校验（保险）
-      if (!isSolvable(state)) continue;
-
-      return state;
+      return transformState({ walls, boxes, goals, player, R, C }, transform);
     }
+    return null;
+  }
+
+  /* ---- 生成一关：构造多个候选，用推动式求解器实测最少推动数，
+         挑选落在目标难度区间内的关卡；超时/超次数则取最接近的候选。 ---- */
+  function generateLevel(level) {
+    const lo = level.minPush || 1, hi = level.maxPush || 9999;
+    const tries = level.tries || 16;
+    const t0 = Date.now();
+    let best = null, bestCost = Infinity;
+    for (let attempt = 0; attempt < tries; attempt++) {
+      const state = buildCandidate(level);
+      if (!state) continue;
+      // 高手关限步评估：搜索撞上限即说明复杂度已足够高（逆向构造保证可解），直接采用
+      const p = solvePushes(state, level.id === 'hard' ? 12000 : 40000);
+      if (p === 0) continue;
+      if (p < 0) {
+        // 超出搜索上限：逆向构造保证可解，且复杂度已高于上限
+        if (level.id === 'hard') return state;
+        continue;
+      }
+      if (p >= lo && p <= hi) return state;
+      const cost = p < lo ? lo - p : p - hi;
+      if (cost < bestCost) { bestCost = cost; best = state; }
+      if (Date.now() - t0 > 120) break;   // 时间预算：避免「换一关」卡顿
+    }
+    if (best) return best;
+    const fallback = buildCandidate(level);
+    if (fallback) return fallback;
     // 兜底：返回第一个模板的简单布局
     const t = TEMPLATES[0];
     const walls = t.walls.map(row => row.split(''));
@@ -219,35 +245,92 @@
     };
   }
 
-  /* ---- BFS 可解性校验 ---- */
-  function isSolvable(s, maxNodes) {
-    maxNodes = maxNodes || 8000;
-    const goalsSet = new Set(s.goals);
-    function boxKey(boxes) { return boxes.map(b => key(b.r, b.c)).sort().join('|'); }
-    const start = boxKey(s.boxes) + '@' + key(s.player.r, s.player.c);
-    const seen = new Set([start]);
-    const q = [{ player: s.player, boxes: s.boxes.map(b => ({ ...b })) }];
-    let nodes = 0;
-    while (q.length && nodes++ < maxNodes) {
-      const st = q.shift();
-      if (st.boxes.every(b => goalsSet.has(key(b.r, b.c)))) return true;
-      const occupied = new Set(st.boxes.map(b => key(b.r, b.c)));
-      for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
-        const nr = st.player.r + dr, nc = st.player.c + dc;
-        if (s.walls[nr]?.[nc] === '#') continue;
-        const bk = key(nr, nc);
-        let boxes = st.boxes.map(b => ({ ...b })), player = { r: nr, c: nc };
-        if (occupied.has(bk)) {
-          const br = nr + dr, bc = nc + dc;
-          if (s.walls[br]?.[bc] === '#' || occupied.has(key(br, bc))) continue;
-          const idx = boxes.findIndex(b => b.r === nr && b.c === nc);
-          boxes[idx] = { r: br, c: bc };
-        }
-        const k = boxKey(boxes) + '@' + key(player.r, player.c);
-        if (!seen.has(k)) { seen.add(k); q.push({ player, boxes }); }
+  /* ---- 最少推动数求解：以「一次推动」为边做 BFS（而非逐格移动），
+         同一箱子布局下玩家只记录「可达区域」（用区域中编号最小的格子归一化），
+         状态数大幅减少；格子用整数编号 + 时间戳访问数组，避免字符串与对象分配。
+         返回最少推动次数；无解或超出搜索上限返回 -1。 ---- */
+  const DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+  function solvePushes(s, maxStates) {
+    maxStates = maxStates || 30000;
+    const R = s.R, C = s.C, N = R * C, walls = s.walls;
+    const goal = new Uint8Array(N);
+    for (const gk of s.goals) { const [r, c] = gk.split(',').map(Number); goal[r * C + c] = 1; }
+    const floor = new Uint8Array(N);
+    for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) if (walls[r][c] !== '#') floor[r * C + c] = 1;
+    // 四方向邻居预计算（越界/墙为 -1）
+    const nb = new Int32Array(N * 4).fill(-1);
+    for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
+      const i = r * C + c;
+      for (let d = 0; d < 4; d++) {
+        const nr = r + DIRS[d][0], nc = c + DIRS[d][1];
+        if (nr >= 0 && nr < R && nc >= 0 && nc < C && floor[nr * C + nc]) nb[i * 4 + d] = nr * C + nc;
       }
     }
-    return false;
+    const stamp = new Int32Array(N); let mark = 0;
+    const stack = new Int32Array(N);
+    // 洪水填充玩家可达区域：返回 { min, area: Set<int> }（occ 为 Int32Array 标记数组，用 occStamp 区分）
+    const occMark = new Int32Array(N); let occId = 0;
+    function occSet(boxes) { occId++; for (const b of boxes) occMark[b] = occId; }
+    function reach(start) {
+      mark++;
+      let top = 0; stack[top++] = start; stamp[start] = mark;
+      let min = start; const area = new Set();
+      while (top) {
+        const cur = stack[--top]; area.add(cur);
+        if (cur < min) min = cur;
+        for (let d = 0; d < 4; d++) {
+          const n = nb[cur * 4 + d];
+          if (n < 0 || stamp[n] === mark || occMark[n] === occId) continue;
+          stamp[n] = mark; stack[top++] = n;
+        }
+      }
+      return { min, area };
+    }
+    const boxKey = (bs) => bs.join(',');
+    const sorted = (bs) => { const a = bs.slice().sort((x, y) => x - y); return a; };
+    const startBoxes = sorted(s.boxes.map(b => b.r * C + b.c));
+    const startPlayer = s.player.r * C + s.player.c;
+    if (startBoxes.every(b => goal[b])) return 0;
+    occSet(startBoxes);
+    const r0 = reach(startPlayer);
+    let frontier = [{ boxes: startBoxes, player: startPlayer, norm: r0.min }];
+    const seen = new Set([r0.min + '#' + boxKey(startBoxes)]);
+    let depth = 0, states = 0;
+    while (frontier.length && states < maxStates) {
+      const next = [];
+      for (const st of frontier) {
+        states++;
+        occSet(st.boxes);
+        const { area } = reach(st.player);
+        for (let i = 0; i < st.boxes.length; i++) {
+          const b = st.boxes[i], br = (b / C) | 0, bc = b % C;
+          for (let d = 0; d < 4; d++) {
+            const dr = DIRS[d][0], dc = DIRS[d][1];
+            const pr = br - dr, pc = bc - dc;   // 推箱时玩家需站立的位置
+            const tr = br + dr, tc = bc + dc;   // 箱子被推到的位置
+            if (pr < 0 || pr >= R || pc < 0 || pc >= C || tr < 0 || tr >= R || tc < 0 || tc >= C) continue;
+            const pCell = pr * C + pc, tCell = tr * C + tc;
+            if (!area.has(pCell) || !floor[tCell] || occMark[tCell] === occId) continue;
+            const nBoxes = st.boxes.slice(); nBoxes[i] = tCell; nBoxes.sort((x, y) => x - y);
+            if (nBoxes.every(x => goal[x])) return depth + 1;
+            occSet(nBoxes);
+            const rn = reach(b);                  // 推完后玩家站在原箱子位置
+            occSet(st.boxes);                     // 恢复当前状态的占用标记（后续仍要判断 occMark[tCell]）
+            const sig = rn.min + '#' + boxKey(nBoxes);
+            if (seen.has(sig)) continue;
+            seen.add(sig);
+            next.push({ boxes: nBoxes, player: b, norm: rn.min });
+          }
+        }
+      }
+      frontier = next; depth++;
+    }
+    return -1;
+  }
+
+  /* ---- 可解性校验（复用推动式 BFS） ---- */
+  function isSolvable(s, maxNodes) {
+    return solvePushes(s, maxNodes || 30000) >= 0;
   }
 
   Hub.registerGame({
@@ -264,6 +347,8 @@
       '「撤销」可回退一步，「重来」重置本关，「换一关」生成全新关卡。'
     ],
     icon: '<svg viewBox="0 0 24 24"><rect x="3" y="7" width="10" height="10" rx="1"/><path d="M3 7h10M8 7v10M17 12h4m-2-2v4"/></svg>',
+    /* 纯算法导出（供自动化验证脚本调用） */
+    algo: { generateLevel, isSolvable, solvePushes, transformState },
 
     init: function (stage, levelId, ctx) {
       const level = LEVELS.find(l => l.id === levelId) || LEVELS[0];

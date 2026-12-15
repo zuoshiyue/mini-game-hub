@@ -331,6 +331,7 @@ html[data-theme="light"] .icon-moon { display: none; }
   flex: 1; min-width: 96px; min-height: 44px; padding: 10px 14px; border-radius: var(--radius-sm);
   border: 1px solid var(--line); background: var(--surface-2); color: var(--text-2);
   font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  white-space: nowrap;
   transition: all .2s var(--ease);
 }
 .action-btn:hover:not(:disabled) { border-color: var(--game-color, var(--accent)); color: var(--game-color, var(--accent)); background: var(--accent-soft); }
@@ -341,7 +342,7 @@ html[data-theme="light"] .icon-moon { display: none; }
 .action-btn svg { width: 16px; height: 16px; }
 
 /* ============ 游戏棋盘通用 ============ */
-.board { display: grid; gap: 3px; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.board { display: grid; gap: 3px; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 
 /* 数独 */
 .sudoku-wrap { width: min(100%, 460px); max-width: 100%; min-width: 0; display: flex; flex-direction: column; }
@@ -380,6 +381,7 @@ html[data-theme="light"] .icon-moon { display: none; }
   background: var(--surface-2); border: 1px solid var(--line);
   font-family: var(--font-mono); font-size: clamp(11px, 3vw, 15px); font-weight: 700;
   color: var(--text-2); transition: background .12s; position: relative;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
 .mine-cell:hover:not(.revealed) { background: var(--surface-3); }
 .mine-cell.revealed { background: var(--bg-soft); border-color: var(--line-soft); cursor: default; }
@@ -394,9 +396,10 @@ html[data-theme="light"] .icon-moon { display: none; }
 @keyframes shake { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
 
 /* 推箱子 */
-.board-sokoban { display: grid; gap: 0; width: max-content; margin: 0 auto; }
+.soko-wrap { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 100%; min-width: 0; }
+.board-sokoban { display: grid; gap: 0; width: min(100%, calc(var(--cols, 9) * 42px)); margin: 0 auto; touch-action: none; }
 .soko-tile {
-  width: clamp(28px, 8.5vw, 42px); height: clamp(28px, 8.5vw, 42px);
+  aspect-ratio: 1; min-width: 0; min-height: 0;
   position: relative; display: grid; place-items: center;
 }
 .soko-floor { background: var(--surface-2); border: 1px solid var(--line-soft); }
@@ -421,7 +424,7 @@ html[data-theme="light"] .icon-moon { display: none; }
 .dpad-down { grid-column: 2; grid-row: 2; } .dpad-right { grid-column: 3; grid-row: 2; }
 
 /* 2048 */
-.board-2048-wrap { position: relative; width: min(100%, 420px); aspect-ratio: 1; margin: 0 auto; background: var(--surface-2); border-radius: 10px; container-type: inline-size; }
+.board-2048-wrap { position: relative; width: min(100%, 420px); aspect-ratio: 1; margin: 0 auto; background: var(--surface-2); border-radius: 10px; container-type: inline-size; touch-action: none; user-select: none; -webkit-user-select: none; }
 .board-2048-grid { position: absolute; inset: 0; }
 .cell2048 { position: absolute; background: var(--surface-3); border-radius: 6px; }
 .tile2048 {

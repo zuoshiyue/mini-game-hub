@@ -16,6 +16,12 @@
     return n;
   };
 
+  /* 弹层是否打开（打开时游戏键盘输入应暂停，避免误操作底层棋盘） */
+  Hub.modalOpen = function () {
+    const bd = Hub.$('#modalBackdrop');
+    return !!(bd && bd.hidden === false);
+  };
+
   /* ---------- 随机数 ---------- */
   Hub.randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
   Hub.shuffle = function (arr) {

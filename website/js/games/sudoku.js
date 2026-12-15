@@ -338,7 +338,7 @@
       }
 
       function onKey(e) {
-        if (won) return;
+        if (won || H.modalOpen()) return;     // 弹层打开时不让数字键穿透到棋盘
         if (selected) {
           if (/^[1-9]$/.test(e.key)) { e.preventDefault(); input(+e.key); return; }
           if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') { e.preventDefault(); input(0); return; }

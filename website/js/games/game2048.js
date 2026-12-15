@@ -13,11 +13,60 @@
 
   function colorFor(v) {
     const map = {
-      2: '#2a3346', 4: '#34405c', 8: '#00a887', 16: '#00c9a7',
-      32: '#00e0b8', 64: '#4d8dff', 128: '#7c6cff', 256: '#b07cff',
-      512: '#ff6ba8', 1024: '#ff5d6c', 2048: '#ffd166', 4096: '#ffa940', 8192: '#ff8f40'
+      2: '#2a3142', 4: '#3a4460', 8: '#7c8cff', 16: '#8b7bff',
+      32: '#9d7cff', 64: '#b388ff', 128: '#37d3c0', 256: '#2cc0b0',
+      512: '#3fb950', 1024: '#e3b341', 2048: '#f0883e', 4096: '#f85149', 8192: '#ff7b72'
     };
-    return map[v] || '#ff5d6c';
+    return map[v] || '#f85149';
+  }
+
+  /* ---- 纯函数：向 (dr,dc) 方向滑动 + 合并，返回新网格与得分 ----
+     规则：每个方块每次移动只合并一次（[2,2,2,2] → [4,4] 而非 [8]）。 */
+  function slide(grid, dr, dc) {
+    const N = grid.length;
+    const next = grid.map(row => row.slice());
+    const merged = Array.from({ length: N }, () => new Array(N).fill(false));
+    const rows = Array.from({ length: N }, (_, i) => i);
+    const cols = Array.from({ length: N }, (_, i) => i);
+    if (dr > 0) rows.reverse();
+    if (dc > 0) cols.reverse();
+    let moved = false, gained = 0, best = 0;
+    for (const r of rows) for (const c of cols) {
+      const tile = next[r][c];
+      if (!tile) continue;
+      let nr = r, nc = c;
+      while (true) {
+        const pr = nr + dr, pc = nc + dc;
+        if (pr < 0 || pr >= N || pc < 0 || pc >= N || next[pr][pc]) break;
+        nr = pr; nc = pc;
+      }
+      const tr = nr + dr, tc = nc + dc;
+      const target = (tr >= 0 && tr < N && tc >= 0 && tc < N) ? next[tr][tc] : null;
+      if (target && target.v === tile.v && !merged[tr][tc]) {
+        target.v *= 2;
+        merged[tr][tc] = true;
+        if (nr !== r || nc !== c) next[nr][nc] = null;
+        next[r][c] = null;
+        gained += target.v;
+        if (target.v > best) best = target.v;
+        moved = true;
+      } else if (nr !== r || nc !== c) {
+        next[nr][nc] = tile;
+        next[r][c] = null;
+        moved = true;
+      }
+    }
+    return { grid: next, moved, gained, best };
+  }
+
+  function canMove(grid) {
+    const N = grid.length;
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      if (!grid[r][c]) return true;
+      if (c + 1 < N && grid[r][c + 1] && grid[r][c + 1].v === grid[r][c].v) return true;
+      if (r + 1 < N && grid[r + 1][c] && grid[r + 1][c].v === grid[r][c].v) return true;
+    }
+    return false;
   }
 
   Hub.registerGame({
@@ -34,6 +83,8 @@
       '「撤销」回退一步，「重开」开始新的一局。分数自动记录最高值。'
     ],
     icon: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg>',
+    /* 纯算法导出（供自动化验证脚本调用） */
+    algo: { slide, canMove, colorFor },
 
     init: function (stage, levelId, ctx) {
       const level = LEVELS.find(l => l.id === levelId) || LEVELS[0];
@@ -74,6 +125,7 @@
       function reset() {
         grid = Array.from({ length: N }, () => new Array(N).fill(null));
         score = 0; uid = 0; history = []; won = false; over = false;
+        startTime = Date.now();
         for (let i = 0; i < level.initTiles; i++) addRandom();
         if (overlay) { overlay.remove(); overlay = null; }
         render(); refreshStats();
@@ -127,63 +179,22 @@
       function move(dr, dc) {
         if (won || over) return;
         const before = snapshot();
-        let moved = false, gained = 0;
-        // 按移动方向排序遍历
-        const rows = Array.from({ length: N }, (_, i) => i);
-        const cols = Array.from({ length: N }, (_, i) => i);
-        if (dr > 0) rows.reverse();
-        if (dc > 0) cols.reverse();
-
-        for (const r of rows) for (const c of cols) {
-          const tile = grid[r][c];
-          if (!tile) continue;
-          let nr = r, nc = c;
-          while (true) {
-            const pr = nr + dr, pc = nc + dc;
-            if (pr < 0 || pr >= N || pc < 0 || pc >= N || grid[pr][pc]) break;
-            nr = pr; nc = pc;
-          }
-          const nextR = nr + dr, nextC = nc + dc;
-          let merged = false;
-          if (nextR >= 0 && nextR < N && nextC >= 0 && nextC < N) {
-            const nb = grid[nextR][nextC];
-            if (nb && nb.v === tile.v && !nb.mergedThisTurn && !tile.mergedThisTurn) {
-              nb.v *= 2; nb.mergedThisTurn = true; merged = true;
-              grid[nr][nc] = null;
-              gained += nb.v;
-              if (nb.v >= level.target && !won) { won = true; }
-            }
-          }
-          if (nr !== r || nc !== c || merged) {
-            if (!merged) grid[nr][nc] = tile;
-            grid[r][c] = null;
-            moved = true;
-          }
-        }
-
-        if (!moved) return;
+        const res = slide(grid, dr, dc);
+        if (!res.moved) return;
+        grid = res.grid;
         history.push(before);
-        score += gained;
-        grid.forEach(row => row.forEach(t => { if (t) t.mergedThisTurn = false; }));
+        score += res.gained;
+        if (res.best >= level.target) won = true;
         addRandom();
         saveBest();
         render(); refreshStats();
 
         if (won) {
           setTimeout(() => showOverlay(true), 260);
-        } else if (!canMove()) {
+        } else if (!canMove(grid)) {
           over = true;
           setTimeout(() => showOverlay(false), 260);
         }
-      }
-
-      function canMove() {
-        for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
-          if (!grid[r][c]) return true;
-          if (c + 1 < N && grid[r][c + 1] && grid[r][c + 1].v === grid[r][c].v) return true;
-          if (r + 1 < N && grid[r + 1][c] && grid[r + 1][c].v === grid[r][c].v) return true;
-        }
-        return false;
       }
 
       function showOverlay(success) {

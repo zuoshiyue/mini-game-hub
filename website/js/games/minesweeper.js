@@ -47,6 +47,7 @@
         started = false; won = false; lost = false; flags = 0; revealedCount = 0;
         mineCount = level.mines;
         history.length = 0;
+        clearLongPress(); longPressFired = false;
         timer.reset();
         renderBoard();
         refreshStats();
@@ -179,25 +180,38 @@
       }
 
       let longPressTimer = null, longPressFired = false;
+      function clearLongPress() { if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; } }
       function bindCell(cell, r, c) {
         cell.addEventListener('click', (e) => {
           if (longPressFired) { longPressFired = false; return; }
           reveal(r, c);
         });
         cell.addEventListener('dblclick', (e) => { e.preventDefault(); chord(r, c); });
-        cell.addEventListener('contextmenu', (e) => { e.preventDefault(); toggleFlag(r, c); });
+        cell.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          // 手机长按已由定时器插旗；Android 随后还会触发 contextmenu，
+          // 若不拦掉会把旗子又翻回去（看起来"长按无效"）。
+          if (longPressFired) return;
+          toggleFlag(r, c);
+        });
         cell.addEventListener('touchstart', (e) => {
           longPressFired = false;
-          longPressTimer = setTimeout(() => { longPressFired = true; toggleFlag(r, c); if (navigator.vibrate) navigator.vibrate(30); }, 420);
+          clearLongPress();
+          longPressTimer = setTimeout(() => {
+            longPressTimer = null;
+            longPressFired = true;
+            toggleFlag(r, c);
+            if (navigator.vibrate) navigator.vibrate(30);
+          }, 420);
         }, { passive: true });
-        const cancel = () => clearTimeout(longPressTimer);
+        const cancel = () => clearLongPress();
         cell.addEventListener('touchend', cancel, { passive: true });
         cell.addEventListener('touchmove', cancel, { passive: true });
         cell.addEventListener('touchcancel', cancel, { passive: true });
       }
 
       function undo() {
-        if (!history.length || won || lost) { H.toast('扫雷不支持撤销'); return; }
+        if (!history.length || won || lost) { H.toast(won || lost ? '本局已结束，无法撤销' : '还没有可撤销的展开'); return; }
         const h = history.pop();
         for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) revealed[r][c] = h.before[r][c];
         revealedCount = h.rc;
@@ -223,7 +237,7 @@
       stage.board.appendChild(board);
       reset();
 
-      return { destroy() { timer.stop(); } };
+      return { destroy() { timer.stop(); clearLongPress(); } };
     }
   });
 })();

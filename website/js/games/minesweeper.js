@@ -31,6 +31,7 @@
       const R = level.rows, C = level.cols;
       let mines = [], revealed = [], flagged = [], counts = [];
       let started = false, won = false, lost = false, flags = 0, revealedCount = 0;
+      let mineCount = level.mines;   // 实际布雷数（用于胜负判定与统计）
       const history = [];
 
       const timer = H.Timer(sec => ctx.setStat('time', H.fmtTime(sec)));
@@ -44,6 +45,7 @@
         flagged = Array.from({ length: R }, () => new Array(C).fill(false));
         counts = Array.from({ length: R }, () => new Array(C).fill(0));
         started = false; won = false; lost = false; flags = 0; revealedCount = 0;
+        mineCount = level.mines;
         history.length = 0;
         timer.reset();
         renderBoard();
@@ -67,6 +69,7 @@
           if (!safe.has(r + ',' + c)) pool.push([r, c]);
         }
         const chosen = H.shuffle(pool).slice(0, Math.min(level.mines, pool.length));
+        mineCount = chosen.length;
         chosen.forEach(([r, c]) => { mines[r][c] = true; });
         for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
           if (mines[r][c]) continue;
@@ -125,17 +128,17 @@
         }
       }
 
-      function reveal(r, c) {
+      function reveal(r, c, silent) {
         if (won || lost || flagged[r][c] || revealed[r][c]) return;
         if (!started) { placeMines(r, c); started = true; timer.start(); }
         if (mines[r][c]) {
           revealed[r][c] = true; lost = true; timer.stop();
           for (let i = 0; i < R; i++) for (let j = 0; j < C; j++) if (mines[i][j]) revealed[i][j] = true;
-          paintAll();
+          paintAll(); refreshStats();
           ctx.onWin({ lost: true, title: '踩到雷了', desc: '没关系，再来一局！', stats: { time: timer.get() }, best: false });
           return;
         }
-        history.push({ type: 'reveal', r, c, before: revealed.map(x => x.slice()), rc: revealedCount });
+        if (!silent) history.push({ type: 'reveal', r, c, before: revealed.map(x => x.slice()), rc: revealedCount });
         flood(r, c);
         paintAll(); refreshStats(); checkWin();
       }
@@ -152,14 +155,22 @@
         const nb = neighbors(r, c);
         const f = nb.filter(([nr, nc]) => flagged[nr][nc]).length;
         if (f !== counts[r][c]) return;
+        const targets = nb.filter(([nr, nc]) => !flagged[nr][nc] && !revealed[nr][nc]);
+        if (!targets.length) return;
         history.push({ type: 'reveal', r, c, before: revealed.map(x => x.slice()), rc: revealedCount });
-        nb.forEach(([nr, nc]) => { if (!flagged[nr][nc] && !revealed[nr][nc]) reveal(nr, nc); });
+        targets.forEach(([nr, nc]) => reveal(nr, nc, true));
       }
 
       function checkWin() {
-        if (revealedCount === R * C - mines.length) {
+        if (won) return;
+        if (revealedCount === R * C - mineCount) {
           won = true; timer.stop();
-          for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) if (mines[r][c]) { flagged[r][c] = true; flags++; }
+          // 通关：所有雷自动插旗、错误旗标清除
+          for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
+            flagged[r][c] = !!mines[r][c];
+            if (mines[r][c]) revealed[r][c] = false;
+          }
+          flags = mineCount;
           paintAll(); refreshStats();
           const stats = { time: timer.get() };
           const best = H.store.recordWin('minesweeper', level.id, stats);
@@ -195,8 +206,8 @@
 
       function refreshStats() {
         ctx.setStat('time', H.fmtTime(timer.get()));
-        ctx.setStat('mines', String(Math.max(0, level.mines - flags)));
-        ctx.setStat('opened', revealedCount + '/' + (R * C - mines.length));
+        ctx.setStat('mines', String(Math.max(0, mineCount - flags)));
+        ctx.setStat('opened', revealedCount + '/' + (R * C - mineCount));
       }
 
       /* ---- 操作区 ---- */

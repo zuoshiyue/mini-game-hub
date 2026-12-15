@@ -352,13 +352,29 @@
 
     init: function (stage, levelId, ctx) {
       const level = LEVELS.find(l => l.id === levelId) || LEVELS[0];
-      let state, history = [], moves = 0, pushes = 0, won = false;
+      let state, initialState = null, history = [], moves = 0, pushes = 0, won = false;
 
       const board = H.el('div', 'board board-sokoban');
       const timer = H.Timer(sec => ctx.setStat('time', H.fmtTime(sec)));
 
-      function loadLevel() {
-        state = generateLevel(level);
+      function cloneState(s) {
+        return {
+          walls: s.walls.map(row => (row.slice ? row.slice() : row)),
+          boxes: s.boxes.map(b => ({ r: b.r, c: b.c })),
+          goals: s.goals.slice(),
+          player: { r: s.player.r, c: s.player.c },
+          R: s.R, C: s.C
+        };
+      }
+
+      // fresh=true：生成全新关卡；fresh=false：回到本关初始状态（重来本关）
+      function loadLevel(fresh) {
+        if (fresh || !initialState) {
+          state = generateLevel(level);
+          initialState = cloneState(state);
+        } else {
+          state = cloneState(initialState);
+        }
         history = []; moves = 0; pushes = 0; won = false;
         timer.reset(); timer.start();
         render(); refreshStats();
@@ -379,7 +395,8 @@
 
       function render() {
         board.innerHTML = '';
-        board.style.gridTemplateColumns = `repeat(${state.C}, auto)`;
+        board.style.setProperty('--cols', String(state.C));
+        board.style.gridTemplateColumns = `repeat(${state.C}, 1fr)`;
         for (let r = 0; r < state.R; r++) for (let c = 0; c < state.C; c++) board.appendChild(tileAt(r, c));
       }
 
@@ -389,10 +406,14 @@
         ctx.setStat('pushes', String(pushes));
       }
 
+      function inFloor(r, c) {
+        return r >= 0 && r < state.R && c >= 0 && c < state.C && state.walls[r][c] !== '#';
+      }
+
       function move(dr, dc) {
         if (won) return;
         const nr = state.player.r + dr, nc = state.player.c + dc;
-        if (state.walls[nr]?.[nc] === '#') return;
+        if (!inFloor(nr, nc)) return;
         const snapshot = {
           player: { ...state.player },
           boxes: state.boxes.map(b => ({ ...b })), moves, pushes
@@ -400,7 +421,7 @@
         const bi = state.boxes.findIndex(b => b.r === nr && b.c === nc);
         if (bi >= 0) {
           const br = nr + dr, bc = nc + dc;
-          if (state.walls[br]?.[bc] === '#') return;
+          if (!inFloor(br, bc)) return;
           if (state.boxes.some(b => b.r === br && b.c === bc)) return;
           state.boxes[bi] = { r: br, c: bc };
           pushes++;
@@ -430,7 +451,7 @@
 
       /* ---- 方向键 / WASD ---- */
       function onKey(e) {
-        if (won) return;
+        if (won || H.modalOpen()) return;     // 弹层打开时不让方向键穿透到棋盘
         const map = {
           ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1],
           w: [-1, 0], s: [1, 0], a: [0, -1], d: [0, 1]
@@ -453,8 +474,9 @@
         else move(dy > 0 ? 1 : -1, 0);
       }, { passive: true });
 
-      stage.board.innerHTML = '';
-      stage.board.appendChild(board);
+      // 棋盘与方向键放进同一个纵向容器：手机上不会并排挤出屏幕
+      const sokoWrap = H.el('div', 'soko-wrap');
+      sokoWrap.appendChild(board);
 
       /* ---- D-pad ---- */
       const pad = H.el('div', 'dpad');
@@ -472,7 +494,9 @@
       mk('dpad-left', '左', left, 0, -1);
       mk('dpad-down', '下', down, 1, 0);
       mk('dpad-right', '右', right, 0, 1);
-      stage.board.appendChild(pad);
+      sokoWrap.appendChild(pad);
+      stage.board.innerHTML = '';
+      stage.board.appendChild(sokoWrap);
 
       /* ---- 操作区 ---- */
       stage.actions.innerHTML = '';
@@ -480,11 +504,11 @@
       actions.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap;';
       const btn = (t, fn, cls) => { const b = H.el('button', 'action-btn' + (cls ? ' ' + cls : ''), t); b.type = 'button'; b.addEventListener('click', fn); actions.appendChild(b); };
       btn('↶ 撤销', undo);
-      btn('🔄 重来本关', () => { loadLevel(); H.toast('本关已重置'); });
-      btn('✨ 换一关', () => { loadLevel(); H.toast('已生成新关卡'); }, 'primary');
+      btn('🔄 重来本关', () => { loadLevel(false); H.toast('本关已重置'); });
+      btn('✨ 换一关', () => { loadLevel(true); H.toast('已生成新关卡'); }, 'primary');
       stage.actions.appendChild(actions);
 
-      loadLevel();
+      loadLevel(true);
 
       return { destroy() { timer.stop(); document.removeEventListener('keydown', onKey); } };
     }

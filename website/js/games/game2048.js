@@ -94,7 +94,8 @@
       const wrap = H.el('div', 'board-2048-wrap');
       const gridEl = H.el('div', 'board-2048-grid');
       wrap.appendChild(gridEl);
-      let overlay = null;
+      let overlay = null, overlayTimer = null;
+      function clearOverlayTimer() { if (overlayTimer) { clearTimeout(overlayTimer); overlayTimer = null; } }
 
       // 百分比网格：PAD/GAP/Cell 均为相对棋盘容器的百分比，不依赖测量宽度
       const PAD = 2.5, GAP = 2.2;
@@ -123,6 +124,7 @@
       }
 
       function reset() {
+        clearOverlayTimer();
         grid = Array.from({ length: N }, () => new Array(N).fill(null));
         score = 0; uid = 0; history = []; won = false; over = false;
         startTime = Date.now();
@@ -190,14 +192,17 @@
         render(); refreshStats();
 
         if (won) {
-          setTimeout(() => showOverlay(true), 260);
+          clearOverlayTimer();
+          overlayTimer = setTimeout(() => { overlayTimer = null; showOverlay(true); }, 260);
         } else if (!canMove(grid)) {
           over = true;
-          setTimeout(() => showOverlay(false), 260);
+          clearOverlayTimer();
+          overlayTimer = setTimeout(() => { overlayTimer = null; showOverlay(false); }, 260);
         }
       }
 
       function showOverlay(success) {
+        if (success ? !won : !over) return;        // 已重开/撤销：作废迟到的结算
         if (overlay) overlay.remove();
         overlay = H.el('div', 'board-2048-overlay');
         overlay.innerHTML = `<h3>${success ? '目标达成' : '无路可走'}</h3>
@@ -217,6 +222,7 @@
 
       function undo() {
         if (!history.length || won) { H.toast('没有可撤销的操作'); return; }
+        clearOverlayTimer();
         const s = history.pop();
         grid = s.grid; score = s.score; won = false; over = false;
         if (overlay) { overlay.remove(); overlay = null; }
@@ -225,6 +231,7 @@
 
       /* ---- 键盘 ---- */
       function onKey(e) {
+        if (H.modalOpen()) return;     // 规则/战绩/结算弹层打开时，不让按键穿透到棋盘
         const map = {
           ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1],
           w: [-1, 0], s: [1, 0], a: [0, -1], d: [0, 1]
@@ -267,7 +274,7 @@
 
       reset();
 
-      return { destroy() { document.removeEventListener('keydown', onKey); clearInterval(statTimer); } };
+      return { destroy() { clearOverlayTimer(); document.removeEventListener('keydown', onKey); clearInterval(statTimer); } };
     }
   });
 })();

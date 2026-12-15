@@ -667,18 +667,163 @@ function test2048() {
 }
 
 /* ============================================================
-   运行
+   Suite 5: 交互回归
+   —— 延迟结算定时器 / 移动端长按与 contextmenu / 弹层键盘隔离
    ============================================================ */
-try {
-  testSudoku();
-  testMinesweeper();
-  testSokoban();
-  test2048();
-} catch (e) {
-  console.error('HARNESS ERROR:', e && e.stack || e);
-  fail++;
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+async function testInteractions() {
+  console.log('\n=== 交互回归 Interactions ===');
+
+  /* ---- 5.1 2048：达成目标后 260ms 内点「重新开始」，迟到的结算必须作废 ---- */
+  {
+    const env = makeEnv(2);
+    // 用伪定时器接管该沙箱里的 setTimeout/clearTimeout，便于精确控制 260ms 窗口
+    let seq = 0; const timers = new Map();
+    env.sandbox.setTimeout = (fn, ms) => { const id = ++seq; timers.set(id, { fn }); return id; };
+    env.sandbox.clearTimeout = (id) => { timers.delete(id); };
+    const flush = () => { const list = [...timers.values()]; timers.clear(); for (const t of list) t.fn(); };
+    env.load('js/games/game2048.js');
+    const g = env.Hub.games['2048'];
+    const stage = makeStage(); const stats = {}; const wins = [];
+    const inst = g.init(stage, 'easy', { setStat(k, v) { stats[k] = v; }, onWin(o) { wins.push(o); } });
+    const wrap = stage.board.children[0];
+    const tiles = () => wrap.children.filter(c => c._classes.has('tile2048'));
+    const snap = () => tiles().map(c => c.textContent + '@' + c.style.left + ',' + c.style.top).sort().join('|');
+    const maxTile = () => Math.max(0, ...tiles().map(c => +c.textContent));
+    const press = (key) => env.document.fire('keydown', { key });
+    const overlap = () => wrap.children.filter(c => c._classes.has('board-2048-overlay')).length;
+    const cyc = ['ArrowLeft', 'ArrowDown', 'ArrowRight', 'ArrowDown'];
+    let moves = 0, reached = false;
+    for (let step = 0; step < 600 && !reached; step++) {
+      let did = false, before = snap();
+      press(cyc[moves % 4]);
+      if (snap() !== before) { moves++; did = true; }
+      if (!did) {
+        for (const k of ['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp']) {
+          before = snap(); press(k);
+          if (snap() !== before) { moves++; did = true; break; }
+        }
+      }
+      if (!did) break;
+      if (maxTile() >= 128) reached = true;
+    }
+    check('2048 确定性通关流程（种子 2，合成 128）', reached, `moves=${moves}, max=${maxTile()}`);
+    check('达成目标后结算定时器已挂起，尚未弹层', timers.size === 1 && overlap() === 0, `timers=${timers.size}`);
+    stage.actions.children[0].children[1].fire('click');        // 「重新开始」
+    check('重开时取消尚未触发的结算定时器', timers.size === 0, `timers=${timers.size}`);
+    flush();
+    check('重开后不再补弹结算层', overlap() === 0, `overlay=${overlap()}`);
+    check('重开后不误记一次通关', wins.length === 0, `wins=${wins.length}`);
+    inst.destroy();
+  }
+
+  /* ---- 5.2 推箱子：「重来本关」回到同一关，「换一关」才换题 ---- */
+  {
+    const env = makeEnv(7);
+    env.load('js/games/sokoban.js');
+    const g = env.Hub.games.sokoban;
+    const stage = makeStage(); const stats = {}; const wins = [];
+    const inst = g.init(stage, 'easy', { setStat(k, v) { stats[k] = v; }, onWin(o) { wins.push(o); } });
+    const board = stage.board.children[0].children[0];        // .soko-wrap → .board-sokoban
+    const sig = () => board.children.map(t => t.className + '[' + t.children.map(ch => ch.className).join('+') + ']').join(' ');
+    const s0 = sig();
+    const keys = ['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft'];
+    let moved = false;
+    for (let i = 0; i < 16 && !moved; i++) { env.document.fire('keydown', { key: keys[i % 4] }); if (sig() !== s0) moved = true; }
+    check('推箱子键盘可移动', moved);
+    const actions = stage.actions.children[0];
+    actions.children[1].fire('click');                          // 「重来本关」
+    check('「重来本关」回到本关初始布局', sig() === s0);
+    check('「重来本关」清零步数与推动数', stats.moves === '0' && stats.pushes === '0', `moves=${stats.moves}, pushes=${stats.pushes}`);
+    actions.children[2].fire('click');                          // 「换一关」
+    check('「换一关」生成不同关卡', sig() !== s0);
+    inst.destroy();
+  }
+
+  /* ---- 5.3 扫雷：长按插旗不被 Android 追加的 contextmenu 翻回，伴随 click 被吞 ---- */
+  {
+    const env = makeEnv(99);
+    env.load('js/games/minesweeper.js');
+    const g = env.Hub.games.minesweeper;
+    const stage = makeStage(); const stats = {}; const wins = [];
+    const inst = g.init(stage, 'beginner', { setStat(k, v) { stats[k] = v; }, onWin(o) { wins.push(o); } });
+    const cells = stage.board.children[0].children;
+    cells[10].fire('touchstart', { touches: [{ clientX: 0, clientY: 0 }] });
+    await sleep(470);
+    check('长按 420ms 后插旗', cells[10]._classes.has('flag'));
+    cells[10].fire('touchend');
+    cells[10].fire('contextmenu');                              // Android 长按后浏览器补发
+    check('长按后的 contextmenu 不把旗翻回去', cells[10]._classes.has('flag'));
+    cells[10].fire('click');
+    check('长按后伴随的 click 被吞掉（不揭开）', !cells[10]._classes.has('revealed'));
+    check('统计：剩余雷 10 → 9', stats.mines === '9', `mines=${stats.mines}`);
+    cells[40].fire('touchstart', { touches: [{ clientX: 0, clientY: 0 }] });
+    cells[40].fire('touchend');
+    cells[40].fire('click');
+    check('普通轻点正常揭开', cells[40]._classes.has('revealed'));
+    const hidden = cells.find(c => !c._classes.has('revealed'));
+    hidden.fire('contextmenu');                                 // 桌面右键
+    check('桌面右键仍可插旗', hidden._classes.has('flag'));
+    inst.destroy();
+  }
+
+  /* ---- 5.4 弹层打开时键盘不穿透到棋盘 ---- */
+  {
+    const env = makeEnv(5);
+    env.load('js/games/game2048.js');
+    const g = env.Hub.games['2048'];
+    const stage = makeStage(); const stats = {};
+    const inst = g.init(stage, 'easy', { setStat(k, v) { stats[k] = v; }, onWin() {} });
+    const wrap = stage.board.children[0];
+    const snap = () => wrap.children.filter(c => c._classes.has('tile2048')).map(c => c.textContent + '@' + c.style.left + ',' + c.style.top).sort().join('|');
+    const bd = new Elem('div'); bd.id = 'modalBackdrop'; bd.hidden = false;
+    env.document.querySelector = (sel) => sel === '#modalBackdrop' ? bd : null;
+    const s1 = snap();
+    for (const k of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) env.document.fire('keydown', { key: k });
+    check('2048：弹层打开时方向键不穿透', snap() === s1);
+    bd.hidden = true;
+    let changed = false;
+    for (const k of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) { env.document.fire('keydown', { key: k }); if (snap() !== s1) { changed = true; break; } }
+    check('2048：关闭弹层后方向键恢复生效', changed);
+    inst.destroy();
+  }
+  {
+    const env = makeEnv(11);
+    env.load('js/games/sudoku.js');
+    const g = env.Hub.games.sudoku;
+    const stage = makeStage(); const stats = {};
+    const inst = g.init(stage, 'easy', { setStat(k, v) { stats[k] = v; }, onWin() {} });
+    const cells = stage.board.children[0].children[0].children;
+    const empty = cells.find(c => !c._classes.has('given'));
+    empty.fire('click');
+    const bd = new Elem('div'); bd.id = 'modalBackdrop'; bd.hidden = false;
+    env.document.querySelector = (sel) => sel === '#modalBackdrop' ? bd : null;
+    env.document.fire('keydown', { key: '5' });
+    check('数独：弹层打开时数字键不穿透', empty.textContent === '', `text=${JSON.stringify(empty.textContent)}`);
+    bd.hidden = true;
+    env.document.fire('keydown', { key: '5' });
+    check('数独：关闭弹层后数字键恢复生效', empty.textContent === '5', `text=${JSON.stringify(empty.textContent)}`);
+    inst.destroy();
+  }
 }
 
-console.log('\n========================================');
-console.log(`RESULT: ${pass} passed, ${fail} failed`);
-if (fail) { console.log('FAILED: ' + [...new Set(failures)].join(' | ')); process.exitCode = 1; }
+/* ============================================================
+   运行
+   ============================================================ */
+(async () => {
+  try {
+    testSudoku();
+    testMinesweeper();
+    testSokoban();
+    test2048();
+    await testInteractions();
+  } catch (e) {
+    console.error('HARNESS ERROR:', e && e.stack || e);
+    fail++;
+  }
+
+  console.log('\n========================================');
+  console.log(`RESULT: ${pass} passed, ${fail} failed`);
+  if (fail) { console.log('FAILED: ' + [...new Set(failures)].join(' | ')); process.exitCode = 1; }
+})();

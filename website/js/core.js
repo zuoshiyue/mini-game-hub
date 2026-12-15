@@ -85,7 +85,7 @@
   Hub.confetti = function () {
     const c = Hub.$('#confetti');
     if (!c) return;
-    const colors = ['#00e0b8', '#4d8dff', '#ff5d6c', '#ffa940', '#ffd166', '#b07cff'];
+    const colors = ['#7c8cff', '#b388ff', '#37d3c0', '#e3b341', '#f85149', '#3fb950'];
     for (let i = 0; i < 70; i++) {
       const p = document.createElement('i');
       p.style.left = Hub.randInt(0, 100) + '%';

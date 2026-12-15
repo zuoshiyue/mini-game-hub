@@ -1,0 +1,684 @@
+/* ============================================================
+   MINIGAME HUB — 算法验证夹具（node，无第三方依赖）
+   用法：node tools/verify.js
+   用最小 DOM 桩加载 website/js 下的真实代码，独立参考实现做对照。
+   ============================================================ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const ROOT = path.join(__dirname, '..', 'website');
+let pass = 0, fail = 0;
+const failures = [];
+function check(name, cond, detail) {
+  if (cond) { pass++; console.log('  PASS  ' + name + (detail ? '  ' + detail : '')); }
+  else { fail++; failures.push(name); console.log('  FAIL  ' + name + (detail ? '  ' + detail : '')); }
+}
+
+/* ============================================================
+   最小 DOM 桩
+   ============================================================ */
+function classListFor(el) {
+  return {
+    add: (...c) => c.forEach(x => x && el._classes.add(x)),
+    remove: (...c) => c.forEach(x => el._classes.delete(x)),
+    toggle: (c, f) => {
+      if (f === undefined) { el._classes.has(c) ? el._classes.delete(c) : el._classes.add(c); }
+      else if (f) el._classes.add(c); else el._classes.delete(c);
+    },
+    contains: (c) => el._classes.has(c),
+  };
+}
+class Elem {
+  constructor(tag) {
+    this.tagName = String(tag).toUpperCase();
+    this._classes = new Set();
+    this.children = [];
+    this.parentNode = null;
+    this._listeners = {};
+    this.style = { cssText: '', setProperty() {} };
+    this.dataset = {};
+    this.attrs = {};
+    this._text = '';
+    this._html = '';
+    this.hidden = false;
+  }
+  get className() { return [...this._classes].join(' '); }
+  set className(v) { this._classes = new Set(String(v).split(/\s+/).filter(Boolean)); }
+  get classList() { return classListFor(this); }
+  get textContent() { return this._text; }
+  set textContent(v) { this._text = v == null ? '' : String(v); if (this._text === '') this.children = []; }
+  get innerHTML() { return this._html; }
+  set innerHTML(v) { this._html = String(v); this.children = []; }
+  appendChild(c) { c.parentNode = this; this.children.push(c); return c; }
+  remove() {
+    if (this.parentNode) { this.parentNode.children = this.parentNode.children.filter(x => x !== this); this.parentNode = null; }
+  }
+  addEventListener(t, fn) { (this._listeners[t] = this._listeners[t] || []).push(fn); }
+  removeEventListener(t, fn) { this._listeners[t] = (this._listeners[t] || []).filter(f => f !== fn); }
+  setAttribute(k, v) { this.attrs[k] = String(v); }
+  getAttribute(k) { return this.attrs[k] == null ? null : this.attrs[k]; }
+  querySelectorAll(sel) {
+    const out = [], cls = sel.startsWith('.') ? sel.slice(1) : null;
+    const walk = (n) => { for (const c of n.children) { if (cls && c._classes.has(cls)) out.push(c); walk(c); } };
+    walk(this);
+    return out;
+  }
+  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+  fire(type, ev) {
+    (this._listeners[type] || []).forEach(fn => fn(Object.assign({
+      preventDefault() {}, stopPropagation() {}, target: this
+    }, ev || {})));
+  }
+}
+
+function makeEnv(seed) {
+  let s = seed == null ? 123456789 : seed >>> 0;
+  const rng = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+  const mathObj = Object.create(Math);
+  mathObj.random = rng;
+  const store = {};
+  const localStorage = {
+    getItem(k) { return Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null; },
+    setItem(k, v) { store[k] = String(v); },
+    removeItem(k) { delete store[k]; },
+  };
+  const document = {
+    _listeners: {},
+    documentElement: new Elem('html'),
+    body: new Elem('body'),
+    createElement(tag) { return new Elem(tag); },
+    addEventListener(t, fn) { (this._listeners[t] = this._listeners[t] || []).push(fn); },
+    removeEventListener(t, fn) { this._listeners[t] = (this._listeners[t] || []).filter(f => f !== fn); },
+    querySelector() { return null; },
+    querySelectorAll() { return []; },
+    fire(type, ev) {
+      (this._listeners[type] || []).forEach(fn => fn(Object.assign({
+        preventDefault() {}, stopPropagation() {}
+      }, ev || {})));
+    },
+  };
+  const sandbox = {
+    console, setTimeout, clearTimeout, setInterval, clearInterval,
+    Math: mathObj, Date, JSON, Object, Array, Set, Map, String, Number, Boolean, RegExp, Error,
+    localStorage, document,
+    navigator: { vibrate() {} },
+    location: { hash: '' },
+    history: { replaceState() {} },
+    performance: { now: () => Date.now() },
+    requestAnimationFrame: (cb) => setTimeout(cb, 0),
+    matchMedia: () => ({ matches: false }),
+    addEventListener() {}, removeEventListener() {}, scrollTo() {},
+  };
+  sandbox.window = sandbox;
+  sandbox.self = sandbox;
+  const ctx = vm.createContext(sandbox);
+  const load = (rel) => vm.runInContext(fs.readFileSync(path.join(ROOT, rel), 'utf8'), ctx, { filename: rel });
+  load('js/core.js');
+  return { sandbox, ctx, load, reseed(n) { s = n >>> 0; }, Hub: sandbox.Hub, document };
+}
+
+function makeStage() {
+  return { board: new Elem('div'), actions: new Elem('div') };
+}
+
+/* ============================================================
+   独立参考实现
+   ============================================================ */
+function bitCount9(mask) { let c = 0; while (mask) { mask &= mask - 1; c++; } return c; }
+
+// 独立数独求解器（MRV 回溯），返回解的数量（上限 limit）
+function refCountSolutions(grid, limit) {
+  const g = grid.map(r => r.slice());
+  const mr = new Array(9).fill(0), mc = new Array(9).fill(0), mb = new Array(9).fill(0);
+  for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
+    const v = g[r][c];
+    if (v) {
+      const b = (r / 3 | 0) * 3 + (c / 3 | 0), bit = 1 << v;
+      if ((mr[r] & bit) || (mc[c] & bit) || (mb[b] & bit)) return 0;
+      mr[r] |= bit; mc[c] |= bit; mb[b] |= bit;
+    }
+  }
+  let count = 0;
+  function rec() {
+    if (count >= limit) return;
+    let br = -1, bc = -1, bestMask = 0, bestCnt = 10;
+    for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) if (!g[r][c]) {
+      const b = (r / 3 | 0) * 3 + (c / 3 | 0);
+      const mask = ~(mr[r] | mc[c] | mb[b]) & 0x3FE;
+      const cnt = bitCount9(mask);
+      if (cnt === 0) return;
+      if (cnt < bestCnt) { bestCnt = cnt; bestMask = mask; br = r; bc = c; if (cnt === 1) break; }
+    }
+    if (br < 0) { count++; return; }
+    const b = (br / 3 | 0) * 3 + (bc / 3 | 0);
+    let m = bestMask;
+    while (m) {
+      const bit = m & -m; m -= bit;
+      const v = Math.log2(bit) | 0;
+      g[br][bc] = v; mr[br] |= bit; mc[bc] |= bit; mb[b] |= bit;
+      rec();
+      mr[br] &= ~bit; mc[bc] &= ~bit; mb[b] &= ~bit; g[br][bc] = 0;
+      if (count >= limit) break;
+    }
+  }
+  rec();
+  return count;
+}
+function validSudokuSolution(sol) {
+  for (let r = 0; r < 9; r++) {
+    const seen = new Set();
+    for (let c = 0; c < 9; c++) { const v = sol[r][c]; if (v < 1 || v > 9 || seen.has(v)) return false; seen.add(v); }
+  }
+  for (let c = 0; c < 9; c++) {
+    const seen = new Set();
+    for (let r = 0; r < 9; r++) { const v = sol[r][c]; if (seen.has(v)) return false; seen.add(v); }
+  }
+  for (let br = 0; br < 3; br++) for (let bc = 0; bc < 3; bc++) {
+    const seen = new Set();
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) {
+      const v = sol[br * 3 + r][bc * 3 + c]; if (seen.has(v)) return false; seen.add(v);
+    }
+  }
+  return true;
+}
+
+// 独立 2048 滑动参考实现（按行/列压缩合并）
+function ref2048(vals, dr, dc) {
+  const N = vals.length;
+  const out = Array.from({ length: N }, () => new Array(N).fill(0));
+  let gained = 0;
+  const line = (arr) => {
+    const a = arr.filter(v => v);
+    const res = [];
+    for (let i = 0; i < a.length; i++) {
+      if (i + 1 < a.length && a[i] === a[i + 1]) { res.push(a[i] * 2); gained += a[i] * 2; i++; }
+      else res.push(a[i]);
+    }
+    while (res.length < arr.length) res.push(0);
+    return res;
+  };
+  if (dr === 0) {
+    for (let r = 0; r < N; r++) {
+      const arr = []; for (let c = 0; c < N; c++) arr.push(vals[r][dc < 0 ? c : N - 1 - c]);
+      const res = line(arr);
+      for (let c = 0; c < N; c++) out[r][dc < 0 ? c : N - 1 - c] = res[c];
+    }
+  } else {
+    for (let c = 0; c < N; c++) {
+      const arr = []; for (let r = 0; r < N; r++) arr.push(vals[dr < 0 ? r : N - 1 - r][c]);
+      const res = line(arr);
+      for (let r = 0; r < N; r++) out[dr < 0 ? r : N - 1 - r][c] = res[r];
+    }
+  }
+  return { grid: out, gained };
+}
+
+// 独立推箱子求解（按"推动"为边做 BFS，返回最少推动数；不可解返回 -1）
+function refMinPushes(s, maxStates) {
+  maxStates = maxStates || 300000;
+  const R = s.R, C = s.C, walls = s.walls;
+  const goalSet = new Set(s.goals);
+  const k = (r, c) => r + ',' + c;
+  const floor = (r, c) => r >= 0 && r < R && c >= 0 && c < C && walls[r][c] !== '#';
+  const DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+  // 玩家可达区域（以箱子为障碍）
+  function reach(player, boxesSet) {
+    const seen = new Set([k(player[0], player[1])]);
+    const q = [player];
+    while (q.length) {
+      const [r, c] = q.pop();
+      for (const [dr, dc] of DIRS) {
+        const nr = r + dr, nc = c + dc;
+        if (!floor(nr, nc) || boxesSet.has(k(nr, nc)) || seen.has(k(nr, nc))) continue;
+        seen.add(k(nr, nc)); q.push([nr, nc]);
+      }
+    }
+    return seen;
+  }
+  const boxesKey = (bs) => bs.map(b => k(b[0], b[1])).sort().join('|');
+  // 状态归一化：玩家位置用「可达区域中最小坐标」代表，减少重复
+  function norm(player, boxesSet) {
+    const seen = reach(player, boxesSet);
+    let best = null;
+    for (const key of seen) if (!best || key.length < best.length || (key.length === best.length && key < best)) best = key;
+    // key 字符串比较不稳，改用数值坐标最小
+    let br = 99, bc = 99;
+    for (const key of seen) { const [r, c] = key.split(',').map(Number); if (r < br || (r === br && c < bc)) { br = r; bc = c; } }
+    return br + ',' + bc;
+  }
+  const startBoxes = s.boxes.map(b => [b.r, b.c]);
+  const startBoxSet = new Set(startBoxes.map(b => k(b[0], b[1])));
+  const startPlayer = [s.player.r, s.player.c];
+  if (startBoxes.every(b => goalSet.has(k(b[0], b[1])))) return 0;
+  let frontier = [{ boxes: startBoxes, player: startPlayer }];
+  const seen = new Set([norm(startPlayer, startBoxSet) + '#' + boxesKey(startBoxes)]);
+  let depth = 0, states = 0;
+  while (frontier.length && states < maxStates) {
+    const next = [];
+    for (const st of frontier) {
+      states++;
+      const bset = new Set(st.boxes.map(b => k(b[0], b[1])));
+      const area = reach(st.player, bset);
+      for (const [dr, dc] of DIRS) {
+        for (let i = 0; i < st.boxes.length; i++) {
+          const [br, bc] = st.boxes[i];
+          const pr = br - dr, pc = bc - dc;          // 推箱时玩家需站的位置
+          const tr = br + dr, tc = bc + dc;          // 箱子被推到的新位置
+          if (!area.has(k(pr, pc))) continue;
+          if (!floor(tr, tc) || bset.has(k(tr, tc))) continue;
+          const nb = st.boxes.map(b => [b[0], b[1]]);
+          nb[i] = [tr, tc];
+          const nbs = new Set(nb.map(b => k(b[0], b[1])));
+          if (nb.every(b => goalSet.has(k(b[0], b[1])))) return depth + 1;
+          const sig = norm([br, bc], nbs) + '#' + boxesKey(nb);
+          if (seen.has(sig)) continue;
+          seen.add(sig);
+          next.push({ boxes: nb, player: [br, bc] });
+        }
+      }
+    }
+    frontier = next; depth++;
+  }
+  return -1;
+}
+
+/* ============================================================
+   Suite 1: 数独
+   ============================================================ */
+function testSudoku() {
+  console.log('\n=== 数独 Sudoku ===');
+  const env = makeEnv();
+  env.load('js/games/sudoku.js');
+  const g = env.Hub.games.sudoku;
+  const algo = g.algo;
+  check('algo 导出存在', !!algo && typeof algo.makePuzzle === 'function');
+
+  // 1) 求解器正确性：已知唯一解题目 & 已知多解题目
+  const known = [
+    [5,3,0,0,7,0,0,0,0],[6,0,0,1,9,5,0,0,0],[0,9,8,0,0,0,0,6,0],
+    [8,0,0,0,6,0,0,0,3],[4,0,0,8,0,3,0,0,1],[7,0,0,0,2,0,0,0,6],
+    [0,6,0,0,0,0,2,8,0],[0,0,0,4,1,9,0,0,5],[0,0,0,0,8,0,0,7,9]
+  ];
+  check('经典题 countSolutions===1', algo.countSolutions(known.map(r => r.slice()), 2) === 1);
+  const empty = Array.from({ length: 9 }, () => new Array(9).fill(0));
+  const e5 = Array.from({ length: 9 }, () => new Array(9).fill(0));
+  e5[0][0] = 5;
+  check('空格题 limit=2 返回 2', algo.countSolutions(empty.map(r => r.slice()), 2) === 2, `(limit 2)`);
+  check('单数字题 limit=2 返回 2', algo.countSolutions(e5.map(r => r.slice()), 2) === 2);
+
+  // 2) 生成完整解的正确性
+  let solOk = 0;
+  for (let i = 0; i < 30; i++) if (validSudokuSolution(algo.generateSolution())) solOk++;
+  check('generateSolution 30/30 合法', solOk === 30, `${solOk}/30`);
+
+  // 2.5) 逻辑难度评级器自检：经典题可用基础技巧解完；空盘不可
+  check('singlesSolve(经典题) === true', algo.singlesSolve(known.map(r => r.slice())) === true);
+  check('singlesSolve(空盘) === false', algo.singlesSolve(Array.from({ length: 9 }, () => new Array(9).fill(0))) === false);
+
+  // 3) 各难度生成：唯一解 / 挖空数 / 难度评级 / 耗时
+  for (const lv of g.levels) {
+    const N = 6; let t0 = Date.now(), blanksList = [], uniq = 0, consistent = 0, graded = 0;
+    for (let i = 0; i < N; i++) {
+      const { puzzle, solution } = algo.makePuzzle(lv.blanks, lv.grade);
+      let blanks = 0, ok = true;
+      for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
+        if (!puzzle[r][c]) blanks++;
+        else if (puzzle[r][c] !== solution[r][c]) ok = false;
+      }
+      if (ok) consistent++;
+      blanksList.push(blanks);
+      if (refCountSolutions(puzzle, 2) === 1) uniq++;
+      const easyByLogic = algo.singlesSolve(puzzle);
+      if ((lv.grade === 'singles' && easyByLogic) || (lv.grade === 'advanced' && !easyByLogic)) graded++;
+    }
+    const dt = (Date.now() - t0) / N;
+    const minB = Math.min(...blanksList), maxB = Math.max(...blanksList);
+    console.log(`  [${lv.id}] 目标空格 ${lv.blanks} → 实际 ${blanksList.join(',')}（min ${minB}/max ${maxB}），评级 ${lv.grade}，平均 ${dt.toFixed(0)}ms/局`);
+    check(`${lv.id}: 全部唯一解`, uniq === N, `${uniq}/${N}`);
+    check(`${lv.id}: 题目与解一致`, consistent === N, `${consistent}/${N}`);
+    check(`${lv.id}: 实际空格达到目标`, minB >= lv.blanks, `min=${minB}, target=${lv.blanks}`);
+    check(`${lv.id}: 逻辑难度符合评级（${lv.grade}）`, graded === N, `${graded}/${N}`);
+  }
+
+  // 4) 交互流程：通过 DOM 桩玩一局（提示→撤销→错误→填完提交胜利）
+  const stage = makeStage();
+  let stats = {}, wins = [];
+  const inst = g.init(stage, 'easy', { setStat(k, v) { stats[k] = v; }, onWin(o) { wins.push(o); } });
+  const wrap = stage.board.children[0];
+  const board = wrap.children[0];
+  const numpad = wrap.children[1];
+  const cells = board.children;
+  check('棋盘 81 格', cells.length === 81);
+  check('数字盘 9 键', numpad.children.length === 9);
+  const puzzle = cells.map(c => c._classes.has('given') ? +c.textContent : 0);
+  const unsolved = [];
+  for (let i = 0; i < 81; i++) if (!puzzle[i]) unsolved.push(i);
+  const solGrid = [];
+  for (let r = 0; r < 9; r++) solGrid.push(puzzle.slice(r * 9, r * 9 + 9));
+  // 用独立求解器解出它（借 countSolutions 不合适，用简单 DFS 取首个解）
+  (function solve(g2) {
+    // 就地填一个解
+    const mr = new Array(9).fill(0), mc = new Array(9).fill(0), mb = new Array(9).fill(0);
+    for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) { const v = g2[r][c]; if (v) { const b = (r / 3 | 0) * 3 + (c / 3 | 0), bit = 1 << v; mr[r] |= bit; mc[c] |= bit; mb[b] |= bit; } }
+    let done = false;
+    (function rec() {
+      if (done) return;
+      let br = -1, bc = -1, bestMask = 0, bestCnt = 10;
+      for (let r = 0; r < 9 && !done; r++) for (let c = 0; c < 9; c++) if (!g2[r][c]) {
+        const b = (r / 3 | 0) * 3 + (c / 3 | 0);
+        const mask = ~(mr[r] | mc[c] | mb[b]) & 0x3FE;
+        const cnt = bitCount9(mask);
+        if (cnt === 0) return;
+        if (cnt < bestCnt) { bestCnt = cnt; bestMask = mask; br = r; bc = c; }
+      }
+      if (br < 0) { done = true; return; }
+      const b = (br / 3 | 0) * 3 + (bc / 3 | 0);
+      let m = bestMask;
+      while (m) {
+        const bit = m & -m; m -= bit; const v = Math.log2(bit) | 0;
+        g2[br][bc] = v; mr[br] |= bit; mc[bc] |= bit; mb[b] |= bit;
+        rec();
+        if (done) return;
+        mr[br] &= ~bit; mc[bc] &= ~bit; mb[b] &= ~bit; g2[br][bc] = 0;
+      }
+    })();
+  })(solGrid);
+
+  // 错误输入 → 错误计数 + error 类；撤销后恢复
+  const firstEmpty = unsolved[0];
+  cells[firstEmpty].fire('click');
+  const fr = (firstEmpty / 9 | 0), fc = firstEmpty % 9;
+  const correct = solGrid[fr][fc];
+  const wrong = correct === 1 ? 2 : 1;
+  numpad.children[wrong - 1].fire('click');
+  check('错误输入计入 mistakes', stats.mistakes === '1', `mistakes=${stats.mistakes}`);
+  check('错误格子有 error 类', cells[firstEmpty]._classes.has('error'));
+  // 撤销按钮：actions 内 buttons = [笔记, 撤销, 擦除, 提示]
+  const actionsDiv = stage.actions.children[0];
+  const btns = actionsDiv.children;
+  btns[1].fire('click'); // 撤销
+  check('撤销清除错误', !cells[firstEmpty]._classes.has('error') && stats.mistakes === '0', `mistakes=${stats.mistakes}`);
+  // 提示：填入正确数字
+  btns[3].fire('click');
+  check('提示填入正确数字', cells[firstEmpty].textContent === String(correct));
+
+  // 填完所有空格 → 胜利
+  for (const idx of unsolved) {
+    const r = (idx / 9 | 0), c = idx % 9;
+    if (cells[idx].textContent === String(solGrid[r][c]) && cells[idx]._classes.has('given') === false) { /* 可能已被提示填好 */ }
+    if (cells[idx].textContent === String(solGrid[r][c])) continue;
+    cells[idx].fire('click');
+    numpad.children[solGrid[r][c] - 1].fire('click');
+  }
+  check('填完触发胜利', wins.length === 1 && wins[0].title === '数独完成', `wins=${wins.length}`);
+  inst.destroy();
+}
+
+/* ============================================================
+   Suite 2: 扫雷
+   ============================================================ */
+function testMinesweeper() {
+  console.log('\n=== 扫雷 Minesweeper ===');
+  const env = makeEnv(42);
+  env.load('js/games/minesweeper.js');
+  const g = env.Hub.games.minesweeper;
+
+  function initGame(levelId) {
+    const stage = makeStage();
+    const rec = { stats: {}, wins: [] };
+    const inst = g.init(stage, levelId, {
+      setStat(k, v) { rec.stats[k] = v; },
+      onWin(o) { rec.wins.push(o); },
+    });
+    return { stage, rec, inst };
+  }
+
+  // 1) 首击安全 + 首击展开
+  let firstSafe = true, floodOk = true;
+  for (let seed = 1; seed <= 20; seed++) {
+    const { stage, rec, inst } = initGame('beginner');
+    env.reseed(seed);
+    const board = stage.board.children[0];
+    const cells = board.children;
+    cells[40].fire('click');
+    if (rec.wins.some(w => w.lost)) firstSafe = false;
+    if (!cells[40]._classes.has('revealed')) floodOk = false;
+    inst.destroy();
+  }
+  check('首击 20 个种子均安全', firstSafe);
+  check('首击必定揭开（3x3 安全区 → 0 展开）', floodOk);
+
+  // 2) 完整通关流程（含过去输不掉的 bug 复现路径）
+  const { stage, rec, inst } = initGame('beginner');
+  env.reseed(42);
+  let board = stage.board.children[0];
+  let cells = board.children;
+  check('初级盘 81 格', cells.length === 81);
+  cells[0].fire('click');
+  check('首击后不丢', !rec.wins.some(w => w.lost));
+  // 依次点所有未揭开的格子，直到踩雷（或直接通关）
+  for (let i = 0; i < 81 && !rec.wins.length; i++) cells[i].fire('click');
+  // 若踩雷：此时所有雷被翻开（class mine）
+  const mineIdx = [];
+  if (rec.wins.some(w => w.lost)) {
+    for (let i = 0; i < 81; i++) if (cells[i]._classes.has('mine')) mineIdx.push(i);
+  }
+  check('踩雷后能识别出 10 颗雷', mineIdx.length === 10, `mines=${mineIdx.length}`);
+  inst.destroy();
+
+  // 3) 重开（相同 RNG 种子 → 相同雷区），点遍全部安全格 → 应通关
+  const second = initGame('beginner');
+  env.reseed(42);
+  board = second.stage.board.children[0];
+  cells = board.children;
+  cells[0].fire('click');                      // 首击（与第一次相同雷区）
+  const mineSet = new Set(mineIdx);
+  for (let i = 0; i < 81 && !second.rec.wins.length; i++) {
+    if (mineSet.has(i)) continue;
+    cells[i].fire('click');
+  }
+  const won = second.rec.wins.some(w => w.title === '扫雷成功');
+  check('揭开全部安全格后通关', won, won ? '' : '未触发胜利 —— 胜利判定条件可能有误');
+  check('通关时 opened 统计 = 71/71', second.rec.stats.opened === '71/71', `opened=${second.rec.stats.opened}`);
+  // 通关后雷全部自动插旗
+  if (won) {
+    let flagOk = true;
+    for (const mi of mineIdx) if (!cells[mi]._classes.has('flag')) flagOk = false;
+    check('通关后雷区自动插旗', flagOk);
+  }
+  second.inst.destroy();
+
+  // 4) 双击和弦展开（单步撤销）
+  const third = initGame('beginner');
+  env.reseed(42);
+  const b3 = third.stage.board.children[0], c3 = b3.children;
+  c3[0].fire('click');
+  let tIdx = -1, tHidden = [];
+  for (let i = 0; i < 81 && tIdx < 0; i++) {
+    if (!c3[i]._classes.has('revealed')) continue;
+    const txt = c3[i].textContent;
+    if (!/^[1-8]$/.test(txt)) continue;
+    const r = (i / 9 | 0), c = i % 9, nbrs = [];
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      if (!dr && !dc) continue;
+      const nr = r + dr, nc = c + dc;
+      if (nr >= 0 && nr < 9 && nc >= 0 && nc < 9) nbrs.push(nr * 9 + nc);
+    }
+    const hidden = nbrs.filter(j => !c3[j]._classes.has('revealed'));
+    const mineN = nbrs.filter(j => mineSet.has(j));
+    if (hidden.length && mineN.length === +txt) { tIdx = i; tHidden = hidden; }
+  }
+  check('找到可和弦展开的数字格', tIdx >= 0);
+  if (tIdx >= 0) {
+    const r = (tIdx / 9 | 0), c = tIdx % 9;
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      const nr = r + dr, nc = c + dc;
+      if (nr < 0 || nr >= 9 || nc < 0 || nc >= 9) continue;
+      const j = nr * 9 + nc;
+      if (mineSet.has(j)) c3[j].fire('contextmenu');
+    }
+    const hiddenSafe = tHidden.filter(j => !mineSet.has(j));
+    const before = third.rec.stats.opened;
+    c3[tIdx].fire('dblclick');
+    check('和弦展开：周围未插旗的安全格全部揭开', hiddenSafe.every(j => c3[j]._classes.has('revealed')));
+    check('和弦展开：不应踩雷', !third.rec.wins.some(w => w.lost));
+    third.stage.actions.children[0].children[0].fire('click');   // 撤销
+    check('和弦撤销：一次撤销回到展开前', hiddenSafe.every(j => !c3[j]._classes.has('revealed')) && third.rec.stats.opened === before,
+      `opened ${before} → ${third.rec.stats.opened}`);
+  }
+  third.inst.destroy();
+}
+
+/* ============================================================
+   Suite 3: 推箱子
+   ============================================================ */
+function testSokoban() {
+  console.log('\n=== 推箱子 Sokoban ===');
+  const env = makeEnv(7);
+  env.load('js/games/sokoban.js');
+  const g = env.Hub.games.sokoban;
+  const algo = g.algo;
+  check('algo 导出存在', !!algo && typeof algo.generateLevel === 'function');
+
+  const expectBoxes = { easy: 2, medium: 3, hard: 4 };
+  for (const lv of g.levels) {
+    const N = 12;
+    let ok = 0, solvable = 0, badStart = 0, minPushList = [], t0 = Date.now();
+    for (let i = 0; i < N; i++) {
+      const s = algo.generateLevel(lv);
+      // 结构校验
+      let valid = true;
+      const inFloor = (r, c) => r >= 0 && r < s.R && c >= 0 && c < s.C && s.walls[r][c] !== '#';
+      if (s.boxes.length !== s.goals.length || s.boxes.length !== expectBoxes[lv.id]) valid = false;
+      const seenB = new Set();
+      for (const b of s.boxes) {
+        const k = b.r + ',' + b.c;
+        if (!inFloor(b.r, b.c) || seenB.has(k)) valid = false;
+        seenB.add(k);
+      }
+      for (const gk of s.goals) { const [r, c] = gk.split(',').map(Number); if (!inFloor(r, c)) valid = false; }
+      if (!inFloor(s.player.r, s.player.c)) valid = false;
+      if (seenB.has(s.player.r + ',' + s.player.c)) valid = false;
+      if (s.boxes.every(b => s.goals.includes(b.r + ',' + b.c))) badStart++;
+      if (valid) ok++;
+      // 可解性：先跑游戏自带 BFS，再用独立求解器交叉验证
+      const selfOk = algo.isSolvable(s);
+      const minPush = refMinPushes(s, 200000);
+      if (selfOk) solvable++;
+      minPushList.push(minPush);
+    }
+    const dt = ((Date.now() - t0) / N).toFixed(0);
+    console.log(`  [${lv.id}] ${N} 关 → 合法 ${ok}/${N}，可解 ${solvable}/${N}，最短推动 ${minPushList.join(',')}（${dt}ms/关）`);
+    check(`${lv.id}: 关卡结构合法`, ok === N, `${ok}/${N}`);
+    check(`${lv.id}: 初始非已解`, badStart === 0);
+    check(`${lv.id}: 全部可解（独立求解器）`, minPushList.every(v => v > 0), `minPush=${minPushList.join(',')}`);
+    check(`${lv.id}: 难度落在目标推动区间 [${lv.minPush}, ${lv.maxPush}]`,
+      minPushList.every(v => v >= lv.minPush && v <= lv.maxPush), `minPush=${minPushList.join(',')}`);
+  }
+}
+
+/* ============================================================
+   Suite 4: 2048
+   ============================================================ */
+function test2048() {
+  console.log('\n=== 2048 ===');
+  const env = makeEnv(1234);
+  env.load('js/games/game2048.js');
+  const g = env.Hub.games['2048'];
+  const algo = g.algo;
+  check('algo 导出存在', !!algo && typeof algo.slide === 'function');
+
+  // 1) 定向用例
+  const toBoard = (rows) => rows.map(r => r.map(v => (v ? { v } : null)));
+  const vals = (grid) => grid.map(r => r.map(t => (t ? t.v : 0)));
+  const dirs = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+  const cases = [
+    { rows: [[2, 2, 2, 2], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], expLeft: [[4, 4, 0, 0]] },
+    { rows: [[2, 4, 2, 4], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], expLeft: [[2, 4, 2, 4]] },
+    { rows: [[4, 4, 8, 8], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], expLeft: [[8, 16, 0, 0]] },
+    { rows: [[2, 2, 4, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], expLeft: [[4, 4, 0, 0]] },
+    { rows: [[2, 0, 2, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], expLeft: [[4, 0, 0, 0]] },
+  ];
+  let caseOk = true;
+  for (const tc of cases) {
+    const res = algo.slide(toBoard(tc.rows), 0, -1);
+    const got = vals(res.grid)[0];
+    if (JSON.stringify(got) !== JSON.stringify(tc.expLeft[0])) caseOk = false;
+  }
+  check('定向合并用例（单次合并规则）', caseOk);
+
+  // 2) 随机棋盘对照参考实现
+  let mismatch = 0, scoreMismatch = 0, movedMismatch = 0, tested = 0;
+  const rndVal = () => [0, 0, 0, 2, 2, 4, 8, 16, 32, 64][Math.floor(Math.random() * 10)];
+  for (const N of [4, 5]) {
+    for (let t = 0; t < 400; t++) {
+      const grid = Array.from({ length: N }, () => Array.from({ length: N }, rndVal));
+      for (const [dr, dc] of dirs) {
+        const before = grid.map(r => r.slice());
+        const res = algo.slide(toBoard(grid), dr, dc);
+        const got = vals(res.grid);
+        const ref = ref2048(before, dr, dc);
+        const exp = ref.grid;
+        tested++;
+        if (JSON.stringify(got) !== JSON.stringify(exp)) mismatch++;
+        const sumB = before.flat().reduce((a, b) => a + b, 0);
+        const sumA = got.flat().reduce((a, b) => a + b, 0);
+        if (sumA !== sumB || res.gained !== ref.gained) scoreMismatch++;
+        const movedExp = JSON.stringify(before) !== JSON.stringify(exp);
+        if (movedExp !== res.moved) movedMismatch++;
+      }
+    }
+  }
+  check('随机棋盘对照参考实现（4x4/5x5 × 400 × 4 方向）', mismatch === 0, `不一致 ${mismatch}/${tested}`);
+  check('总和守恒且得分 = 合并产生的新方块之和', scoreMismatch === 0, `不一致 ${scoreMismatch}/${tested}`);
+  check('moved 判定与参考一致', movedMismatch === 0, `不一致 ${movedMismatch}/${tested}`);
+
+  // 3) 交互流程（DOM 桩）：初始格数 / 新格 2 或 4 / 总和守恒 / 键盘可控
+  const stage = makeStage();
+  const stats = {}; let wins = [];
+  const inst = g.init(stage, 'easy', {
+    setStat(k, v) { stats[k] = v; }, onWin(o) { wins.push(o); },
+  });
+  const wrap = stage.board.children[0];
+  const readTiles = () => wrap.children.filter(c => c._classes.has('tile2048')).map(c => ({
+    v: +c.textContent, left: parseFloat(c.style.left), top: parseFloat(c.style.top)
+  }));
+  const tiles0 = readTiles();
+  check('初始 2 个方块', tiles0.length === 2, `n=${tiles0.length}`);
+  check('初始方块均为 2 或 4', tiles0.every(t => t.v === 2 || t.v === 4), JSON.stringify(tiles0.map(t => t.v)));
+  const sumTiles = (ts) => ts.reduce((a, t) => a + t.v, 0);
+  let sum0 = sumTiles(tiles0), sumOk = true, countOk = true;
+  env.reseed(999);
+  for (let i = 0; i < 80; i++) {
+    const key = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'][i % 4];
+    const before = sumTiles(readTiles());
+    env.document.fire('keydown', { key });
+    const after = sumTiles(readTiles());
+    const delta = after - before;
+    if (!(delta === 0 || delta === 2 || delta === 4)) sumOk = false;
+    if (readTiles().length > 16) countOk = false;
+  }
+  check('80 次滑动：总和增量只能是 0/2/4（合并守恒 + 新块）', sumOk);
+  check('方块数不超过 16', countOk);
+  inst.destroy();
+}
+
+/* ============================================================
+   运行
+   ============================================================ */
+try {
+  testSudoku();
+  testMinesweeper();
+  testSokoban();
+  test2048();
+} catch (e) {
+  console.error('HARNESS ERROR:', e && e.stack || e);
+  fail++;
+}
+
+console.log('\n========================================');
+console.log(`RESULT: ${pass} passed, ${fail} failed`);
+if (fail) { console.log('FAILED: ' + [...new Set(failures)].join(' | ')); process.exitCode = 1; }

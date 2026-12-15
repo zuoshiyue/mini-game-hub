@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b0e14" />
+  <meta name="description" content="MINIGAME HUB — 数独、扫雷、推箱子、2048，自动生成关卡，四款精选益智游戏。" />
+  <title>MINIGAME HUB · 每日益智</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div class="noise" aria-hidden="true"></div>
+
+  <!-- ============ 顶部导航 ============ -->
+  <header class="site-header" id="siteHeader">
+    <a class="brand" href="#" data-nav="home" aria-label="返回首页">
+      <span class="brand-mark" aria-hidden="true">
+        <span></span><span></span><span></span><span></span>
+      </span>
+      <span class="brand-text">MINIGAME<span class="brand-dot">.</span>HUB</span>
+    </a>
+    <div class="header-right">
+      <span class="header-tag" id="headerTag">每日益智 · 四款精选</span>
+      <button class="icon-btn theme-btn" id="themeBtn" aria-label="切换明暗主题" title="切换主题">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6l1.4 1.4m10 10 1.4 1.4m0-12.8L17 7M7 17l-1.4 1.4"/><circle cx="12" cy="12" r="4"/></svg>
+      </button>
+      <button class="icon-btn stats-btn" id="statsBtn" aria-label="查看战绩" title="我的战绩">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10m6 10V4m6 16v-7m4 7H2"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ============ 首页 ============ -->
+  <main id="homeView" class="view active">
+    <section class="hero">
+      <div class="hero-inner">
+        <div class="hero-eyebrow"><span class="pulse-dot"></span> READY TO PLAY · 无需登录，即开即玩</div>
+        <h1 class="hero-title">给大脑一场<br /><span class="hero-accent">轻量健身</span></h1>
+        <p class="hero-desc">四款经典益智游戏，每一局都由算法实时生成。<br class="desktop-only" />不同难度，无限关卡，随时随地来一局。</p>
+        <div class="hero-meta">
+          <div class="meta-item"><span class="meta-num">4</span><span class="meta-label">精选游戏</span></div>
+          <div class="meta-divider"></div>
+          <div class="meta-item"><span class="meta-num">∞</span><span class="meta-label">随机关卡</span></div>
+          <div class="meta-divider"></div>
+          <div class="meta-item"><span class="meta-num" id="heroTotal">0</span><span class="meta-label">已通关</span></div>
+        </div>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="art-grid">
+          <div class="art-cell"></div><div class="art-cell on"></div><div class="art-cell"></div><div class="art-cell"></div>
+          <div class="art-cell"></div><div class="art-cell"></div><div class="art-cell on"></div><div class="art-cell"></div>
+          <div class="art-cell on"></div><div class="art-cell"></div><div class="art-cell"></div><div class="art-cell"></div>
+          <div class="art-cell"></div><div class="art-cell"></div><div class="art-cell on"></div><div class="art-cell"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="games-section">
+      <div class="section-head">
+        <div>
+          <h2 class="section-title">选择你的游戏</h2>
+          <p class="section-sub">PICK A GAME · 点击卡片开始</p>
+        </div>
+        <div class="section-hint" id="bestHint">记录会自动保存在本机</div>
+      </div>
+      <div class="game-grid" id="gameGrid">
+        <!-- 由 app.js 注入 -->
+      </div>
+    </section>
+
+    <footer class="site-footer">
+      <span>MINIGAME HUB · 用算法生成每一局</span>
+      <span class="footer-sep">·</span>
+      <span>Made for a quick break</span>
+    </footer>
+  </main>
+
+  <!-- ============ 游戏视图 ============ -->
+  <main id="gameView" class="view">
+    <div class="game-shell">
+      <div class="game-topbar">
+        <button class="back-btn" id="backBtn" aria-label="返回游戏列表">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+          <span>返回</span>
+        </button>
+        <div class="game-heading">
+          <span class="game-heading-en" id="gameHeadingEn">SUDOKU</span>
+          <h2 id="gameHeadingZh">数独</h2>
+        </div>
+        <button class="icon-btn" id="gameInfoBtn" aria-label="游戏规则" title="游戏规则">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>
+        </button>
+      </div>
+
+      <div class="difficulty-bar" id="difficultyBar" role="tablist" aria-label="难度选择"></div>
+
+      <div class="game-board-wrap" id="gameBoardWrap">
+        <div class="stat-row" id="statRow"></div>
+        <div class="board-host" id="boardHost"></div>
+        <div class="action-row" id="actionRow"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ============ 弹层：战绩 / 规则 / 胜利 ============ -->
+  <div class="modal-backdrop" id="modalBackdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <button class="modal-close" id="modalClose" aria-label="关闭">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <div class="modal-body" id="modalBody"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="confetti" id="confetti" aria-hidden="true"></div>
+
+  <script src="js/core.js"></script>
+  <script src="js/games/sudoku.js"></script>
+  <script src="js/games/minesweeper.js"></script>
+  <script src="js/games/sokoban.js"></script>
+  <script src="js/games/game2048.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

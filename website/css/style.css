@@ -50,6 +50,17 @@
   --c-klotski: #f0883e;
   --c-sliding: #3fb950;
   --c-memory:  #5aa9ff;
+  --c-lightsout:   #fbbf24;
+  --c-tictactoe:   #f472b6;
+  --c-gomoku:      #b197fc;
+  --c-hanoi:       #ff8f6b;
+  --c-tangram:     #22d3ee;
+  --c-nonogram:    #a3e635;
+  --c-lianliankan: #fb923c;
+  --c-pipes:       #60a5fa;
+  --c-maze:        #34d399;
+  --c-euler:       #c084fc;
+  --tg-l: #ff7a6b; --tg-m: #ffb84d; --tg-s: #5eead4; --tg-q: #7aa7ff; --tg-p: #c48bff;
 
   /* 尺寸 */
   --radius:    14px;
@@ -95,6 +106,17 @@
   --c-klotski: #d06a16;
   --c-sliding: #2d8a3e;
   --c-memory:  #2b7fd4;
+  --c-lightsout:   #c98a06;
+  --c-tictactoe:   #d6429e;
+  --c-gomoku:      #7c5cf0;
+  --c-hanoi:       #e0663f;
+  --c-tangram:     #0e9fb5;
+  --c-nonogram:    #5f9a12;
+  --c-lianliankan: #d97416;
+  --c-pipes:       #2f7fe0;
+  --c-maze:        #1f9e73;
+  --c-euler:       #8b5cf6;
+  --tg-l: #e8604f; --tg-m: #e09a2b; --tg-s: #2bb8a2; --tg-q: #4c7ef0; --tg-p: #9b5cf0;
   --shadow:    0 24px 60px rgba(16,24,40,.16);
   --shadow-md: 0 8px 22px rgba(16,24,40,.08);
   --on-accent: #ffffff;
@@ -603,6 +625,213 @@ html[data-theme="light"] .icon-moon { display: none; }
 .mem-card.matched .mem-front { border-color: color-mix(in srgb, var(--success) 65%, transparent); background: color-mix(in srgb, var(--success) 12%, var(--surface)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--success) 45%, transparent), 0 6px 16px color-mix(in srgb, var(--success) 25%, transparent); }
 .mem-card:focus-visible { outline: none; }
 .mem-card:focus-visible .mem-inner { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--game-color, var(--accent)); border-radius: clamp(8px, 2.8cqw, 12px); }
+
+/* ============ 新游：关灯 / 井字棋 / 五子棋 / 汉诺塔 / 一笔画 / 七巧板 / 数织 / 连连看 / 水管 / 迷宫 ============ */
+
+/* 关灯游戏 Lights Out */
+.lo-wrap { width: min(100%, 420px); max-width: 100%; min-width: 0; display: flex; flex-direction: column; align-items: center; }
+.board-lights { display: grid; grid-template-columns: repeat(var(--n, 4), 1fr); gap: clamp(6px, 1.8cqw, 12px); width: 100%; padding: clamp(10px, 2.6cqw, 16px); background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius); container-type: inline-size; }
+.lo-cell { aspect-ratio: 1; min-width: 0; padding: 0; border-radius: clamp(8px, 2.4cqw, 14px); background: var(--surface-3); border: 1px solid var(--line); box-shadow: inset 0 2px 6px rgba(0,0,0,.22); transition: background .2s var(--ease), box-shadow .25s var(--ease), border-color .2s var(--ease), transform .1s var(--ease); touch-action: manipulation; }
+.lo-cell:active { transform: scale(.95); }
+.lo-cell.on { background: radial-gradient(circle at 35% 30%, #fffbe2, var(--c-lightsout) 52%, color-mix(in srgb, var(--c-lightsout) 52%, #1a1300)); border-color: color-mix(in srgb, var(--c-lightsout) 70%, #fff); box-shadow: 0 0 18px color-mix(in srgb, var(--c-lightsout) 62%, transparent), inset 0 -4px 10px rgba(0,0,0,.25); }
+.lo-cell.hint { border-color: var(--game-color, var(--accent)); box-shadow: 0 0 0 3px var(--game-color, var(--accent)), 0 0 20px color-mix(in srgb, var(--game-color, var(--accent)) 60%, transparent); animation: hintPulse 1s ease-in-out infinite; }
+.board-lights.solved .lo-cell { border-color: color-mix(in srgb, var(--success) 45%, var(--line)); }
+.lights-tip { margin-top: 14px; font-size: 12px; color: var(--text-3); text-align: center; line-height: 1.6; }
+
+/* 井字棋 Tic-Tac-Toe */
+.ttt-wrap { width: min(100%, 400px); max-width: 100%; min-width: 0; display: flex; flex-direction: column; align-items: center; }
+.ttt-status { min-height: 22px; margin-bottom: 12px; font-size: 13px; font-weight: 600; color: var(--text-2); text-align: center; }
+.ttt-status.over { color: var(--game-color, var(--accent)); }
+.board-ttt { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(6px, 1.8cqw, 10px); width: 100%; padding: clamp(6px, 1.8cqw, 10px); background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius); container-type: inline-size; }
+.ttt-cell { aspect-ratio: 1; min-width: 0; padding: 0; display: grid; place-items: center; border-radius: clamp(8px, 2.6cqw, 14px); background: var(--surface); border: 1px solid var(--line); font-family: var(--font-display); font-weight: 800; font-size: clamp(28px, 17cqw, 68px); line-height: 1; color: var(--text); transition: background .18s var(--ease), border-color .18s var(--ease), box-shadow .2s var(--ease), transform .1s var(--ease); touch-action: manipulation; }
+.ttt-cell:hover:not(:disabled) { background: var(--surface-3); border-color: var(--line-strong); }
+.ttt-cell:active:not(:disabled) { transform: scale(.96); }
+.ttt-cell.x { color: var(--c-tictactoe); text-shadow: 0 0 18px color-mix(in srgb, var(--c-tictactoe) 45%, transparent); }
+.ttt-cell.o { color: var(--c-gomoku); text-shadow: 0 0 18px color-mix(in srgb, var(--c-gomoku) 45%, transparent); }
+.ttt-cell.win { background: color-mix(in srgb, var(--game-color, var(--accent)) 20%, var(--surface)); border-color: var(--game-color, var(--accent)); box-shadow: 0 0 0 1px var(--game-color, var(--accent)), 0 0 20px color-mix(in srgb, var(--game-color, var(--accent)) 45%, transparent); animation: tilePop .3s var(--ease); }
+.ttt-cell:disabled { cursor: default; }
+.ttt-hint { margin-top: 14px; font-size: 12px; color: var(--text-3); text-align: center; line-height: 1.6; }
+
+/* 五子棋 Gomoku */
+.gomoku-wrap { width: min(100%, 560px); max-width: 100%; min-width: 0; display: flex; flex-direction: column; align-items: center; }
+.gomoku-status { min-height: 22px; margin-bottom: 12px; font-size: 13px; font-weight: 600; color: var(--text-2); text-align: center; }
+.gomoku-status.think { color: var(--game-color, var(--accent)); animation: hintPulse 1s ease-in-out infinite; }
+.gomoku-status.over { color: var(--game-color, var(--accent)); }
+.board-gomoku { display: block; width: 100%; height: auto; aspect-ratio: 1; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface-2); cursor: pointer; touch-action: manipulation; box-shadow: inset 0 0 60px rgba(0,0,0,.22); }
+.gomoku-legend { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; margin-top: 14px; font-size: 12px; color: var(--text-3); }
+.stone-dot { display: inline-block; width: 13px; height: 13px; border-radius: 50%; margin-left: 10px; border: 1px solid rgba(128,138,158,.55); vertical-align: -2px; }
+.stone-dot:first-child { margin-left: 0; }
+.stone-dot.black { background: radial-gradient(circle at 35% 30%, #5b6373, #090b10); }
+.stone-dot.white { background: radial-gradient(circle at 35% 30%, #ffffff, #c3cad8); }
+
+/* 汉诺塔 Tower of Hanoi */
+.hanoi-wrap { width: min(100%, 520px); max-width: 100%; min-width: 0; display: flex; flex-direction: column; align-items: center; }
+.board-hanoi { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(6px, 2vw, 14px); width: 100%; padding: 18px 12px 14px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius); }
+.hanoi-bars { position: absolute; left: 12%; right: 12%; bottom: 48px; height: 10px; border-radius: 6px; background: linear-gradient(180deg, var(--surface-3), color-mix(in srgb, var(--surface-3) 62%, #000)); box-shadow: 0 2px 6px rgba(0,0,0,.25); pointer-events: none; z-index: 0; }
+.hanoi-peg { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 10px 4px 40px; min-height: clamp(190px, 52vw, 250px); border: 1px solid transparent; border-radius: 12px; background: transparent; transition: background .2s var(--ease), border-color .2s var(--ease), box-shadow .2s var(--ease); touch-action: manipulation; }
+.hanoi-peg::before { content: ''; position: absolute; left: 50%; bottom: 48px; width: 8px; height: calc(100% - 76px); transform: translateX(-50%); border-radius: 5px 5px 0 0; background: linear-gradient(90deg, color-mix(in srgb, var(--text-3) 45%, var(--surface-3)), color-mix(in srgb, var(--text-3) 75%, var(--surface-3)), color-mix(in srgb, var(--text-3) 45%, var(--surface-3))); pointer-events: none; }
+.hanoi-peg:hover { background: var(--panel-2); }
+.hanoi-peg.selected { background: color-mix(in srgb, var(--game-color, var(--accent)) 9%, transparent); border-color: color-mix(in srgb, var(--game-color, var(--accent)) 38%, transparent); }
+.hanoi-peg.hint-from { border-color: var(--game-color, var(--accent)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--game-color, var(--accent)) 55%, transparent); }
+.hanoi-peg.hint-to { border-style: dashed; border-color: var(--game-color, var(--accent)); animation: hintPulse 1s ease-in-out infinite; }
+.hanoi-peg.shake { animation: shake .3s var(--ease); }
+.hanoi-stack { position: relative; z-index: 2; display: flex; flex-direction: column-reverse; align-items: center; justify-content: flex-start; gap: clamp(2px, .7vw, 4px); width: 100%; }
+.hanoi-disk { height: clamp(16px, 4.6vw, 22px); width: var(--w, 50%); max-width: 96%; display: grid; place-items: center; border-radius: 999px; font-family: var(--font-mono); font-size: clamp(9px, 2.4vw, 11px); font-weight: 700; line-height: 1; color: #0a0e17; border: 1px solid rgba(255,255,255,.28); box-shadow: 0 2px 5px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.3); transition: transform .16s var(--ease), filter .16s var(--ease), box-shadow .16s var(--ease); }
+.hanoi-disk.top { cursor: grab; }
+.hanoi-disk.picked { transform: translateY(-8px); filter: brightness(1.12); box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--game-color, var(--accent)), 0 6px 16px rgba(0,0,0,.35); }
+.hanoi-disk.d-1 { background: linear-gradient(160deg, #ff8f6b, #e2623c); }
+.hanoi-disk.d-2 { background: linear-gradient(160deg, #ffc857, #e0a021); }
+.hanoi-disk.d-3 { background: linear-gradient(160deg, #7ee081, #3fae55); }
+.hanoi-disk.d-4 { background: linear-gradient(160deg, #6fb7ff, #3a7be0); }
+.hanoi-disk.d-5 { background: linear-gradient(160deg, #c48bff, #8b5cf6); }
+.hanoi-disk.d-6 { background: linear-gradient(160deg, #ff9ecb, #e05a9b); }
+.hanoi-label { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--text-3); pointer-events: none; }
+.hanoi-peg.selected .hanoi-label, .hanoi-peg.hint-from .hanoi-label, .hanoi-peg.hint-to .hanoi-label { color: var(--game-color, var(--accent)); }
+.hanoi-tip { margin-top: 14px; font-size: 12px; color: var(--text-3); text-align: center; line-height: 1.6; }
+
+/* 一笔画 Euler Path */
+.euler-wrap { width: min(100%, 520px); max-width: 100%; min-width: 0; display: flex; flex-direction: column; align-items: center; }
+.board-euler { width: 100%; height: auto; aspect-ratio: 360 / 260; display: block; background: radial-gradient(circle at 50% 40%, var(--surface-3), var(--surface-2) 72%); border: 1px solid var(--line); border-radius: var(--radius); touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.eu-edges, .eu-hits, .eu-vertices { pointer-events: none; }
+.eu-edge { fill: none; stroke: color-mix(in srgb, var(--text-3) 72%, transparent); stroke-width: 5; stroke-linecap: round; transition: stroke .2s var(--ease); pointer-events: none; }
+.eu-edge.used { stroke: var(--game-color, var(--accent)); }
+.eu-edge.hint { stroke: #ffd166; stroke-dasharray: 6 8; stroke-width: 7; animation: euDash 1s linear infinite; }
+@keyframes euDash { to { stroke-dashoffset: -28; } }
+.eu-hit { fill: none; stroke: transparent; stroke-width: 26; stroke-linecap: round; cursor: pointer; pointer-events: stroke; }
+.eu-hit.used { cursor: default; }
+.eu-vertex { cursor: pointer; outline: none; pointer-events: all; }
+.eu-halo { fill: transparent; stroke: none; pointer-events: all; }
+.eu-dot { fill: var(--surface); stroke: color-mix(in srgb, var(--text-2) 85%, transparent); stroke-width: 3.5; transition: fill .18s var(--ease), stroke .18s var(--ease); pointer-events: none; }
+.eu-label { fill: var(--text-3); font-family: var(--font-mono); font-size: 13px; font-weight: 700; pointer-events: none; user-select: none; }
+.eu-vertex.odd .eu-dot { stroke: #ffd166; fill: color-mix(in srgb, #ffd166 22%, var(--surface)); }
+.eu-vertex.odd .eu-label { fill: #d9a51e; }
+.eu-vertex.done .eu-dot { fill: color-mix(in srgb, var(--game-color, var(--accent)) 42%, var(--surface)); stroke: color-mix(in srgb, var(--game-color, var(--accent)) 70%, transparent); }
+.eu-vertex.start .eu-dot { stroke: var(--game-color, var(--accent)); stroke-width: 4.5; }
+.eu-vertex.current .eu-dot { fill: var(--game-color, var(--accent)); stroke: #ffffff; stroke-width: 3; filter: drop-shadow(0 0 6px var(--game-color, var(--accent))); }
+.eu-vertex.current .eu-label { fill: var(--text); }
+.eu-vertex.hint .eu-dot { stroke: var(--game-color, var(--accent)); stroke-width: 5.5; animation: hintPulse 1s ease-in-out infinite; }
+.eu-vertex.shake { animation: euShake .34s var(--ease); }
+.eu-vertex:focus-visible .eu-dot { stroke: var(--text); stroke-width: 4.5; }
+@keyframes euShake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+.board-euler.completed .eu-edge { stroke: var(--success); }
+.board-euler.completed .eu-vertex .eu-dot { fill: var(--success); stroke: color-mix(in srgb, var(--success) 55%, #ffffff); }
+.euler-tip { margin-top: 12px; font-size: 12px; color: var(--text-3); text-align: center; line-height: 1.6; }
+
+/* 七巧板 Tangram */
+.tg-wrap { width: min(100%, 560px); max-width: 100%; min-width: 0; display: flex; flex-direction: column; align-items: center; }
+.board-tangram { width: 100%; height: auto; aspect-ratio: 720 / 680; display: block; background: linear-gradient(170deg, var(--surface-2), var(--surface)); border: 1px solid var(--line); border-radius: var(--radius); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overflow: hidden; }
+.tg-tray { fill: var(--surface-3); opacity: .55; stroke: var(--line); stroke-width: 1.2; }
+.tg-target { fill: color-mix(in srgb, var(--game-color, var(--accent)) 12%, var(--surface)); stroke: color-mix(in srgb, var(--game-color, var(--accent)) 60%, transparent); stroke-width: 2.6; stroke-dasharray: 9 7; stroke-linejoin: round; transition: fill .3s var(--ease), stroke .3s var(--ease); pointer-events: none; }
+.tg-target.done { fill: color-mix(in srgb, var(--game-color, var(--accent)) 22%, var(--surface)); stroke: var(--game-color, var(--accent)); stroke-dasharray: none; }
+.tg-ghost { fill: color-mix(in srgb, var(--game-color, var(--accent)) 32%, transparent); stroke: var(--game-color, var(--accent)); stroke-width: 3.2; stroke-dasharray: 7 5; opacity: 0; pointer-events: none; transition: opacity .2s var(--ease); }
+.tg-ghost.show { opacity: 1; animation: hintPulse 1.2s ease-in-out infinite; }
+.tg-piece { cursor: grab; }
+.tg-piece:active { cursor: grabbing; }
+.tg-shape { stroke: rgba(8, 12, 22, .55); stroke-width: 2; stroke-linejoin: round; transition: filter .15s var(--ease), stroke .15s var(--ease); pointer-events: all; touch-action: none; }
+.tg-piece[data-type="L"] .tg-shape { fill: var(--tg-l, #ff7a6b); }
+.tg-piece[data-type="M"] .tg-shape { fill: var(--tg-m, #ffb84d); }
+.tg-piece[data-type="S"] .tg-shape { fill: var(--tg-s, #5eead4); }
+.tg-piece[data-type="Q"] .tg-shape { fill: var(--tg-q, #7aa7ff); }
+.tg-piece[data-type="P"] .tg-shape { fill: var(--tg-p, #c48bff); }
+.tg-piece.selected .tg-shape { filter: brightness(1.14) drop-shadow(0 0 9px color-mix(in srgb, var(--game-color, var(--accent)) 72%, transparent)); stroke: #ffffff; stroke-width: 3.2; }
+.tg-piece.locked { cursor: default; }
+.tg-piece.locked .tg-shape { filter: saturate(.86) brightness(.9); stroke: rgba(8, 12, 22, .4); pointer-events: none; cursor: default; }
+.tg-piece.locked.selected .tg-shape { filter: brightness(1.02); stroke: rgba(255,255,255,.55); }
+.tg-piece.hint .tg-shape { stroke: #ffffff; stroke-width: 3.6; animation: tgGlow 1s ease-in-out infinite; }
+.tg-shape:focus { outline: none; }
+.tg-shape:focus-visible { stroke: #ffffff; stroke-width: 4; filter: brightness(1.2); }
+@keyframes tgGlow { 50% { filter: brightness(1.25) drop-shadow(0 0 12px #ffffff); } }
+.tg-tip { margin-top: 12px; font-size: 12px; color: var(--text-3); text-align: center; line-height: 1.6; }
+
+/* 数织 Nonogram */
+.ng-wrap { width: min(100%, 520px); max-width: 100%; min-width: 0; display: flex; flex-direction: column; align-items: center; container-type: inline-size; }
+.ng-title { display: flex; align-items: baseline; gap: 10px; margin-bottom: 14px; font-family: var(--font-display); }
+.ng-name { font-size: 18px; font-weight: 700; color: var(--text); }
+.ng-sub { font-size: 11px; color: var(--text-3); letter-spacing: .5px; }
+.ng-grid { --n: 5; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 8px; width: 100%; align-items: end; }
+.ng-corner { align-self: stretch; }
+.ng-col-clues { display: flex; align-items: flex-end; gap: 2px; min-width: 0; }
+.ng-col-clue { flex: 1 1 0; min-width: 0; display: flex; justify-content: center; }
+.ng-nums { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 3px 2px; border-radius: 6px; transition: background .2s var(--ease); }
+.ng-row-clues { display: grid; grid-template-rows: repeat(var(--n), minmax(0, 1fr)); gap: 2px; align-self: stretch; padding-right: 4px; }
+.ng-row-clue { display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-height: 0; min-width: 0; padding: 0 3px; border-radius: 6px; transition: background .2s var(--ease); }
+.ng-num { display: inline-grid; place-items: center; min-width: clamp(15px, 3.6cqw, 22px); height: clamp(15px, 3.6cqw, 22px); padding: 0 3px; border-radius: 5px; font-family: var(--font-mono); font-size: clamp(10px, 2.5cqw, 14px); font-weight: 700; line-height: 1; color: var(--text); background: var(--surface-3); border: 1px solid var(--line-soft); transition: color .2s var(--ease), background .2s var(--ease), border-color .2s var(--ease); }
+.ng-num.zero { opacity: .4; }
+.ng-nums.done, .ng-row-clue.done { background: color-mix(in srgb, var(--success) 10%, transparent); }
+.ng-nums.done .ng-num, .ng-row-clue.done .ng-num { color: color-mix(in srgb, var(--success) 72%, var(--text)); border-color: color-mix(in srgb, var(--success) 45%, transparent); background: color-mix(in srgb, var(--success) 14%, var(--surface)); }
+.ng-nums.over, .ng-row-clue.over { background: color-mix(in srgb, var(--danger) 10%, transparent); }
+.ng-nums.over .ng-num, .ng-row-clue.over .ng-num { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 60%, transparent); background: color-mix(in srgb, var(--danger) 14%, var(--surface)); }
+.board-ng { display: grid; grid-template-columns: repeat(var(--n, 5), minmax(0, 1fr)); gap: 2px; width: 100%; min-width: 0; padding: 3px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; }
+.ng-cell { aspect-ratio: 1; min-width: 0; min-height: 0; padding: 0; display: grid; place-items: center; border-radius: clamp(2px, .7cqw, 5px); background: var(--surface); border: 1px solid var(--line-soft); font-family: var(--font-mono); font-size: clamp(9px, 2.2cqw, 14px); font-weight: 700; line-height: 1; color: var(--text-3); transition: background .1s var(--ease), border-color .1s var(--ease), box-shadow .15s var(--ease); touch-action: manipulation; }
+.ng-cell:hover { background: var(--surface-3); }
+.ng-cell.marked { background: color-mix(in srgb, var(--surface-2) 80%, var(--surface)); color: var(--text-3); }
+.ng-cell.filled { background: var(--game-color, var(--accent)); border-color: color-mix(in srgb, var(--game-color, var(--accent)) 75%, #000); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); }
+.ng-cell.filled.marked { color: rgba(8, 12, 16, .6); }
+.ng-cell.hint { position: relative; z-index: 2; box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px #ffd166, 0 0 14px rgba(255,209,102,.7); animation: hintPulse 1s ease-in-out infinite; }
+
+/* 连连看 Link Game */
+.llk-wrap { width: min(100%, 520px); max-width: 100%; min-width: 0; display: flex; flex-direction: column; align-items: center; }
+.llk-board-wrap { position: relative; width: 100%; padding: var(--pad, 12.5%); container-type: inline-size; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.board-llk { display: grid; grid-template-columns: repeat(var(--cols, 8), minmax(0, 1fr)); gap: 0; width: 100%; background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.llk-tile { aspect-ratio: 1; min-width: 0; min-height: 0; padding: 0; display: grid; place-items: center; border-radius: 0; background: linear-gradient(160deg, var(--surface-3), var(--surface-2)); border: 1px solid var(--line-soft); font-size: clamp(15px, 7cqw, 34px); line-height: 1; color: var(--text); transition: transform .12s var(--ease), box-shadow .18s var(--ease), background .18s var(--ease), opacity .18s var(--ease); touch-action: manipulation; }
+.llk-tile:hover:not(:disabled):not(.gone) { background: color-mix(in srgb, var(--game-color, var(--accent)) 12%, var(--surface-3)); }
+.llk-tile.sel { background: color-mix(in srgb, var(--game-color, var(--accent)) 26%, var(--surface)); border-color: var(--game-color, var(--accent)); box-shadow: inset 0 0 0 2px var(--game-color, var(--accent)), 0 0 14px color-mix(in srgb, var(--game-color, var(--accent)) 50%, transparent); transform: scale(1.04); z-index: 2; position: relative; }
+.llk-tile.hint { position: relative; z-index: 2; box-shadow: inset 0 0 0 2px #ffd166, 0 0 14px rgba(255,209,102,.65); animation: hintPulse 1s ease-in-out infinite; }
+.llk-tile.matched { background: color-mix(in srgb, var(--game-color, var(--accent)) 45%, var(--surface)); box-shadow: inset 0 0 0 2px #ffffff, 0 0 16px color-mix(in srgb, var(--game-color, var(--accent)) 70%, transparent); }
+.llk-tile.wrong { animation: llkShake .28s var(--ease); }
+.llk-tile.gone { opacity: 0; pointer-events: none; visibility: hidden; }
+.llk-tile:disabled { cursor: default; }
+@keyframes llkShake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+.llk-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; transition: opacity .12s var(--ease); z-index: 5; overflow: visible; }
+.llk-lines.show { opacity: 1; }
+.llk-line-back { fill: none; stroke: rgba(0, 0, 0, .42); stroke-width: .28; stroke-linecap: round; stroke-linejoin: round; }
+.llk-line { fill: none; stroke: #ffd166; stroke-width: .14; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 .08px #ffd166) drop-shadow(0 0 3px rgba(255, 209, 102, .9)); }
+.llk-tip { margin-top: 4px; font-size: 12px; color: var(--text-3); text-align: center; line-height: 1.6; }
+
+/* 水管拼接 Pipe Puzzle */
+.pipes-wrap { width: min(100%, 480px); max-width: 100%; min-width: 0; display: flex; flex-direction: column; align-items: center; }
+.pipes-frame { width: 100%; padding: clamp(6px, 1.8vw, 10px); background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius); transition: box-shadow .25s var(--ease), border-color .25s var(--ease); }
+.pipes-frame.solved { border-color: var(--game-color, var(--accent)); box-shadow: 0 0 0 2px var(--game-color, var(--accent)), 0 0 26px color-mix(in srgb, var(--game-color, var(--accent)) 42%, transparent); }
+.board-pipes { display: grid; grid-template-columns: repeat(var(--n, 5), minmax(0, 1fr)); gap: clamp(3px, .9cqw, 6px); width: 100%; container-type: inline-size; }
+.pipe-tile { position: relative; aspect-ratio: 1; min-width: 0; min-height: 0; padding: 0; display: block; border-radius: clamp(5px, 1.4cqw, 9px); background: var(--surface); border: 1px solid var(--line-soft); overflow: hidden; transition: background .2s var(--ease), border-color .2s var(--ease), box-shadow .2s var(--ease); touch-action: manipulation; }
+.pipe-tile svg { width: 100%; height: 100%; display: block; pointer-events: none; fill: none; stroke: none; }
+.pipe-body line { stroke: color-mix(in srgb, var(--text-3) 62%, var(--surface-2)); stroke-width: 30; stroke-linecap: butt; fill: none; }
+.pipe-hl line { stroke: color-mix(in srgb, var(--text-2) 42%, var(--surface-3)); stroke-width: 12; stroke-linecap: butt; fill: none; }
+.pipe-hub { fill: color-mix(in srgb, var(--text-3) 62%, var(--surface-2)); stroke: none; }
+.pipe-tile:hover { background: var(--surface-3); }
+.pipe-tile.wet { background: color-mix(in srgb, var(--c-pipes) 14%, var(--surface)); border-color: color-mix(in srgb, var(--c-pipes) 40%, transparent); }
+.pipe-tile.wet .pipe-body line { stroke: color-mix(in srgb, var(--c-pipes) 62%, #071322); }
+.pipe-tile.wet .pipe-hl line { stroke: #d9f4ff; }
+.pipe-tile.wet .pipe-hub { fill: color-mix(in srgb, var(--c-pipes) 62%, #071322); }
+.pipe-tile.hint { z-index: 2; border-color: #ffd166; box-shadow: 0 0 0 2px #ffd166, 0 0 16px rgba(255,209,102,.65); animation: hintPulse 1s ease-in-out infinite; }
+.pipe-tile.is-src::after, .pipe-tile.is-dst::after { position: absolute; top: 2px; left: 4px; font-size: clamp(9px, 2.7cqw, 15px); line-height: 1; pointer-events: none; }
+.pipe-tile.is-src::after { content: '💧'; }
+.pipe-tile.is-dst::after { content: '🚰'; }
+.pipes-tip { margin-top: 12px; font-size: 12px; color: var(--text-3); text-align: center; line-height: 1.6; }
+
+/* 迷宫闯关 Maze Run */
+.maze-wrap { width: min(100%, 480px); max-width: 100%; min-width: 0; display: flex; flex-direction: column; align-items: center; }
+.board-maze { display: grid; grid-template-columns: repeat(var(--n, 9), minmax(0, 1fr)); width: 100%; aspect-ratio: 1; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; container-type: inline-size; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.maze-cell { position: relative; min-width: 0; min-height: 0; display: grid; place-items: center; box-sizing: border-box; border: 2px solid transparent; background: color-mix(in srgb, var(--game-color, var(--accent)) 6%, var(--surface)); }
+.maze-cell.w-n { border-top-color: var(--maze-wall, color-mix(in srgb, var(--game-color, var(--accent)) 52%, var(--surface-3))); }
+.maze-cell.w-e { border-right-color: var(--maze-wall, color-mix(in srgb, var(--game-color, var(--accent)) 52%, var(--surface-3))); }
+.maze-cell.w-s { border-bottom-color: var(--maze-wall, color-mix(in srgb, var(--game-color, var(--accent)) 52%, var(--surface-3))); }
+.maze-cell.w-w { border-left-color: var(--maze-wall, color-mix(in srgb, var(--game-color, var(--accent)) 52%, var(--surface-3))); }
+.maze-cell.exit { background: color-mix(in srgb, var(--game-color, var(--accent)) 20%, var(--surface)); }
+.maze-cell.start { background: color-mix(in srgb, var(--game-color, var(--accent)) 10%, var(--surface)); }
+.maze-cell.here { background: color-mix(in srgb, var(--game-color, var(--accent)) 26%, var(--surface)); }
+.maze-cell.has-star { background: color-mix(in srgb, #ffd166 12%, var(--surface)); }
+.maze-cell.hint-step { z-index: 2; box-shadow: inset 0 0 0 3px #ffd166, 0 0 12px rgba(255,209,102,.7); animation: hintPulse 1s ease-in-out infinite; }
+.board-maze.bump { animation: mazeBump .22s var(--ease); }
+@keyframes mazeBump { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+.maze-exit { color: var(--game-color, var(--accent)); font-size: clamp(12px, 3.2cqw, 24px); line-height: 1; pointer-events: none; }
+.maze-cell.locked-exit .maze-exit { opacity: .32; }
+.maze-star { position: absolute; color: #ffd166; font-size: clamp(10px, 2.5cqw, 18px); line-height: 1; text-shadow: 0 0 8px rgba(255,209,102,.55); pointer-events: none; animation: hintPulse 1.6s ease-in-out infinite; }
+.maze-player { position: absolute; width: 58%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ffffff, var(--game-color, var(--accent)) 64%); box-shadow: 0 0 12px color-mix(in srgb, var(--game-color, var(--accent)) 72%, transparent), inset 0 -2px 4px rgba(0,0,0,.28); pointer-events: none; z-index: 3; }
+.maze-tip { margin-top: 12px; font-size: 12px; color: var(--text-3); text-align: center; line-height: 1.6; }
+.maze-wrap .maze-dpad { margin-top: 14px; }
+.maze-dpad .dpad-btn { font-size: 15px; }
+.maze-dpad .dpad-btn:active { background: var(--game-color, var(--accent)); color: var(--on-accent); transform: scale(.94); }
 
 /* ============ 弹层 / Toast / 彩带 ============ */
 .modal-backdrop { position: fixed; inset: 0; z-index: 500; background: rgba(4,7,12,.72); backdrop-filter: blur(6px); display: grid; place-items: center; padding: 20px; animation: fadeIn .2s var(--ease); }

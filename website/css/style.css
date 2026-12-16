@@ -41,8 +41,9 @@
   --success: #3fb950;
   --on-accent: #080b10;
 
-  /* 游戏识别色（映射到家族四色） */
+  /* 游戏识别色（映射到家族色板） */
   --c-sudoku:  #7c8cff;
+  --c-queens:  #f472b6;
   --c-mine:    #f85149;
   --c-sokoban: #e3b341;
   --c-2048:    #37d3c0;
@@ -84,6 +85,7 @@
   --accent-dim:   #5563d6;
   --accent-glow:  rgba(107,123,240,.22);
   --c-sudoku:  #5b6cf0;
+  --c-queens:  #d6429e;
   --c-mine:    #d93a33;
   --c-sokoban: #c4860f;
   --c-2048:    #16a394;
@@ -443,6 +445,52 @@ html[data-theme="light"] .icon-moon { display: none; }
 }
 .board-2048-overlay h3 { font-family: var(--font-display); font-size: 30px; }
 .board-2048-overlay p { color: var(--text-2); font-size: 14px; }
+
+/* 猫咪皇后 Queens */
+.queens-wrap { width: min(100%, 480px); max-width: 100%; min-width: 0; display: flex; flex-direction: column; container-type: inline-size; }
+.board-queens {
+  display: grid; grid-template-columns: repeat(var(--n, 8), 1fr);
+  gap: clamp(2px, 0.9cqw, 5px);
+  width: 100%; padding: clamp(6px, 1.8cqw, 10px);
+  background: var(--surface-2); border: 1px solid var(--line);
+  border-radius: var(--radius); touch-action: manipulation;
+}
+.queens-cell {
+  aspect-ratio: 1; min-width: 0; min-height: 0; padding: 0;
+  display: grid; place-items: center; position: relative; outline: none;
+  border-radius: clamp(4px, 1.5cqw, 9px);
+  background: color-mix(in srgb, var(--rc, var(--accent)) 42%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--rc, var(--accent)) 52%, transparent);
+  color: color-mix(in srgb, var(--rc, var(--accent)) 30%, var(--text));
+  transition: background .16s var(--ease), box-shadow .18s var(--ease), transform .12s var(--ease), filter .16s var(--ease);
+  -webkit-tap-highlight-color: transparent;
+}
+@media (hover: hover) {
+  .queens-cell:hover { filter: brightness(1.14); }
+  .queens-cell:hover:not(.cat):not(.mark) { background: color-mix(in srgb, var(--rc, var(--accent)) 54%, var(--surface)); }
+}
+.queens-cell:active { transform: scale(.96); }
+.queens-cell:focus-visible { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--game-color, var(--accent)); z-index: 3; }
+.queens-cell svg { width: 68%; height: 68%; pointer-events: none; display: block; }
+.queens-cell.cat {
+  background: var(--rc, var(--accent));
+  border-color: color-mix(in srgb, var(--rc, var(--accent)) 80%, #ffffff);
+  color: #0a0e17;
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--rc, var(--accent)) 42%, transparent);
+}
+.queens-cell.cat .cat-head { fill: currentColor; stroke: none; }
+.queens-cell.cat.conflict {
+  background: var(--danger); border-color: #ffd6d3; color: #ffffff;
+  box-shadow: 0 0 0 2px var(--danger), 0 0 16px color-mix(in srgb, var(--danger) 55%, transparent);
+  animation: qShake .3s var(--ease);
+}
+.queens-cell.mark {
+  background: color-mix(in srgb, var(--rc, var(--accent)) 18%, var(--surface));
+  border-color: color-mix(in srgb, var(--rc, var(--accent)) 28%, transparent);
+  color: color-mix(in srgb, var(--rc, var(--accent)) 45%, var(--text));
+}
+.queens-cell.mark svg { width: 46%; height: 46%; }
+@keyframes qShake { 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); } }
 
 /* ============ 弹层 / Toast / 彩带 ============ */
 .modal-backdrop { position: fixed; inset: 0; z-index: 500; background: rgba(4,7,12,.72); backdrop-filter: blur(6px); display: grid; place-items: center; padding: 20px; animation: fadeIn .2s var(--ease); }

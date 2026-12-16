@@ -953,7 +953,462 @@ function testQueens() {
 }
 
 /* ============================================================
-   Suite 6: 交互回归
+   Suite 6: 华容道 / 滑动拼图 / 记忆翻牌
+   ============================================================ */
+
+// 独立华容道 BFS：按棋盘字符状态搜索，返回最少单格移动步数
+function refKlotskiDistance(rows) {
+  const W = 4, H = 5;
+  const start = rows.join('');
+  const goal = (s) => s[13] === 'C' && s[14] === 'C' && s[17] === 'C' && s[18] === 'C';
+  const seen = new Set([start]);
+  let frontier = [start], dist = 0;
+  const DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+  while (frontier.length) {
+    const next = [];
+    for (const s of frontier) {
+      if (goal(s)) return dist;
+      const used = new Uint8Array(20);
+      for (let i = 0; i < 20; i++) {
+        if (s[i] === '.' || used[i]) continue;
+        const ch = s[i], r = (i / W) | 0, c = i % W;
+        let w = 1, h = 1;
+        if (ch === 'C') { w = 2; h = 2; }
+        else if (ch === 'H') { w = 2; }
+        else if (ch === 'V') { h = 2; }
+        for (let a = 0; a < h; a++) for (let b = 0; b < w; b++) used[(r + a) * W + c + b] = 1;
+        for (const [dr, dc] of DIRS) {
+          const nr = r + dr, nc = c + dc;
+          if (nr < 0 || nc < 0 || nr + h > H || nc + w > W) continue;
+          let ok = true;
+          for (let a = 0; a < h && ok; a++) for (let b = 0; b < w; b++) {
+            const j = (nr + a) * W + nc + b;
+            const own = nr + a >= r && nr + a < r + h && nc + b >= c && nc + b < c + w;
+            if (s[j] !== '.' && !own) { ok = false; break; }
+          }
+          if (!ok) continue;
+          const arr = s.split('');
+          for (let a = 0; a < h; a++) for (let b = 0; b < w; b++) arr[(r + a) * W + c + b] = '.';
+          for (let a = 0; a < h; a++) for (let b = 0; b < w; b++) arr[(nr + a) * W + nc + b] = ch;
+          const ns = arr.join('');
+          if (!seen.has(ns)) { seen.add(ns); next.push(ns); }
+        }
+      }
+    }
+    frontier = next;
+    dist++;
+  }
+  return -1;
+}
+
+function testKlotski() {
+  console.log('\n=== 华容道 Klotski ===');
+  const env = makeEnv(303);
+  env.load('js/games/klotski.js');
+  const g = env.Hub.games.klotski, algo = g.algo;
+  check('华容道 algo 导出存在', !!algo && typeof algo.solve === 'function' && typeof algo.parseLayout === 'function');
+  check('四档：入门 / 进阶 / 困难 / 高手', g.levels.length === 4 && g.levels.map(l => l.label).join('/') === '入门/进阶/困难/高手');
+
+  const detail = [];
+  let compOk = true, refOk = true, pathOk = true;
+  for (const lv of g.levels) {
+    let pieces;
+    try { pieces = algo.parseLayout(lv.rows); } catch (e) { compOk = false; detail.push(lv.id + ':parse'); continue; }
+    const enc = algo.encode(pieces);
+    const empties = [...enc].filter(x => x === '.').length;
+    const types = pieces.reduce((m, p) => { m[p.ch] = (m[p.ch] || 0) + 1; return m; }, {});
+    const cao = pieces.find(p => p.ch === 'C');
+    if (pieces.length !== 10 || empties !== 2 || types.C !== 1 || types.V !== 4 || types.H !== 1 || types.S !== 4 || cao.w !== 2 || cao.h !== 2) {
+      compOk = false; detail.push(lv.id + ':comp');
+    }
+    const refDist = refKlotskiDistance(lv.rows);
+    if (refDist !== lv.optimal) { refOk = false; detail.push(lv.id + ' ref=' + refDist + ' lv=' + lv.optimal); }
+    const path = algo.solve(lv.rows);
+    if (!path || path.length !== lv.optimal) { pathOk = false; detail.push(lv.id + ' path=' + (path && path.length)); }
+    else {
+      const sim = pieces.map(p => ({ ...p }));
+      let ok = true;
+      for (const mv of path) {
+        const p = sim.find(x => x.r === mv.r && x.c === mv.c);
+        if (!p || !algo.canMove(sim, p, mv.dr, mv.dc)) { ok = false; break; }
+        p.r += mv.dr; p.c += mv.dc;
+      }
+      if (!ok || !algo.isGoal(sim)) { pathOk = false; detail.push(lv.id + ':sim'); }
+    }
+  }
+  check('四档布局均解析为 10 块（曹操 4 格 + 4 竖将 + 1 横将 + 4 卒）且恰有 2 个空格', compOk, detail.join(' '));
+  check('独立 BFS 复核四档最少步数 = 24 / 46 / 70 / 116', refOk, detail.join(' '));
+  check('求解器路径长度等于最少步数，逐步执行合法并到达出口', pathOk, detail.join(' '));
+
+  // 交互（入门 24 步）
+  const stage = makeStage(); const stats = {}; const wins = [];
+  const inst = g.init(stage, 'easy', { setStat(k, v) { stats[k] = v; }, onWin(o) { wins.push(o); } });
+  const board = stage.board.children[0].children[0];
+  const blocks = () => board.children.filter(c => c._classes.has('klotski-block'));
+  const slots = board.children.filter(c => c._classes.has('klotski-slot'));
+  const blockAt = (r, c) => blocks().find(b => b.dataset.r === String(r) && b.dataset.c === String(c));
+  check('DOM：20 个底格 + 10 个方块，含曹操 / 关羽 / 4 卒', slots.length === 20 && blocks().length === 10 &&
+    blocks().some(b => b.textContent === '曹操') && blocks().some(b => b.textContent === '关羽') && blocks().filter(b => b.textContent === '卒').length === 4);
+  check('初始统计：步数 0、最少步数 24、用时 00:00', stats.moves === '0' && stats.optimal === '24' && stats.time === '00:00', JSON.stringify(stats));
+
+  let cao = blocks().find(b => b.textContent === '曹操');
+  check('曹操初始锚点在 (第 3 行, 第 2 列)', cao.dataset.r === '2' && cao.dataset.c === '1', `${cao.dataset.r},${cao.dataset.c}`);
+  cao.fire('click');
+  check('点击方块 → 选中并置 aria-pressed', cao._classes.has('selected') && cao.getAttribute('aria-pressed') === 'true');
+  env.document.fire('keydown', { key: 'ArrowRight' });
+  check('方向键向右 → 曹操右移一格，步数 +1', cao.dataset.c === '2' && stats.moves === '1', `c=${cao.dataset.c}, moves=${stats.moves}`);
+  stage.actions.children[0].children[0].fire('click');   // 撤销
+  check('撤销 → 曹操回到原位，步数归零且仍选中', cao.dataset.c === '1' && stats.moves === '0' && cao._classes.has('selected'));
+  slots[2 * 4 + 3].fire('click');                        // 点 (2,3) 空格
+  check('选中方块后点击空格 → 朝空格方向移动一格', cao.dataset.c === '2' && stats.moves === '1', `c=${cao.dataset.c}`);
+  stage.actions.children[0].children[0].fire('click');   // 撤销
+  check('撤销空格移动', cao.dataset.c === '1' && stats.moves === '0');
+
+  // 被阻挡：选中曹操向左（被竖将挡住）
+  env.document.fire('keydown', { key: 'ArrowLeft' });
+  check('被阻挡时方块不动、步数不变并抖动提示', cao.dataset.c === '1' && stats.moves === '0' && cao._classes.has('shake'));
+  // 触摸滑动
+  board.fire('touchstart', { touches: [{ clientX: 100, clientY: 100 }] });
+  board.fire('touchend', { changedTouches: [{ clientX: 160, clientY: 100 }] });
+  check('触摸右滑 → 选中的曹操右移一格', cao.dataset.c === '2' && stats.moves === '1', `c=${cao.dataset.c}`);
+  stage.actions.children[0].children[0].fire('click');   // 撤销
+
+  // 重来 + 提示
+  stage.actions.children[0].children[2].fire('click');   // 重来
+  check('重来 → 恢复初始布局并清零步数', blocks().length === 10 && blockAt(2, 1) && blockAt(2, 1).textContent === '曹操' && stats.moves === '0' && blocks().every(b => !b._classes.has('selected')));
+  const keyMap = { '-1,0': 'ArrowUp', '1,0': 'ArrowDown', '0,-1': 'ArrowLeft', '0,1': 'ArrowRight' };
+  const dirClass = { '-1,0': 'hd-up', '1,0': 'hd-down', '0,-1': 'hd-left', '0,1': 'hd-right' };
+  const expFirst = algo.solve(g.levels[0].rows)[0];
+  const hintBtn = stage.actions.children[0].children[1];
+  hintBtn.fire('click');
+  const hinted = blocks().filter(b => b._classes.has('hint-from'));
+  const expectedBlock = blockAt(expFirst.r, expFirst.c);
+  check('提示：高亮最优第一步的方块与方向，并自动选中', hinted.length === 1 && hinted[0] === expectedBlock &&
+    expectedBlock._classes.has(dirClass[expFirst.dr + ',' + expFirst.dc]) && expectedBlock._classes.has('selected'));
+  check('提示：高亮该方块即将进入的目标空格', slots.some(s => s._classes.has('hint-target')));
+  env.document.fire('keydown', { key: keyMap[expFirst.dr + ',' + expFirst.dc] });
+  check('执行提示走法 → 提示消失、步数 +1', !blocks().some(b => b._classes.has('hint-from')) && !slots.some(s => s._classes.has('hint-target')) && stats.moves === '1');
+
+  // 按最优解逐步操作通关
+  stage.actions.children[0].children[2].fire('click');   // 重来
+  const full = algo.solve(g.levels[0].rows);
+  let uiOk = true;
+  for (const mv of full) {
+    const b = blockAt(mv.r, mv.c);
+    if (!b) { uiOk = false; break; }
+    b.fire('click');
+    env.document.fire('keydown', { key: keyMap[mv.dr + ',' + mv.dc] });
+  }
+  check('按最优解逐步操作 24 步 → 触发通关', uiOk && wins.length === 1, `wins=${wins.length}, uiOk=${uiOk}`);
+  const w = wins[wins.length - 1];
+  const rec = env.Hub.store.getRecord('klotski', 'easy');
+  check('通关结算：步数 24、用时 0，写入 klotski:easy 记录', !!w && w.stats.moves === 24 && w.stats.time === 0 &&
+    stats.moves === '24' && !!rec && rec.moves === 24, JSON.stringify(w && w.stats));
+  const snap = blocks().map(b => b.dataset.r + ',' + b.dataset.c).join('|');
+  env.document.fire('keydown', { key: 'ArrowRight' });
+  blockAt(0, 0) && blockAt(0, 0).fire('click');
+  env.document.fire('keydown', { key: 'ArrowRight' });
+  check('通关后棋盘与步数锁定，不再重复记账', blocks().map(b => b.dataset.r + ',' + b.dataset.c).join('|') === snap && stats.moves === '24' && wins.length === 1);
+  inst.destroy();
+
+  // 弹层键盘隔离
+  const env2 = makeEnv(404);
+  env2.load('js/games/klotski.js');
+  const g2 = env2.Hub.games.klotski;
+  const st2 = makeStage(); const stt2 = {};
+  const inst2 = g2.init(st2, 'easy', { setStat(k, v) { stt2[k] = v; }, onWin() {} });
+  const board2 = st2.board.children[0].children[0];
+  const cao2 = board2.children.filter(c => c._classes.has('klotski-block')).find(b => b.textContent === '曹操');
+  cao2.fire('click');
+  const bd = new Elem('div'); bd.id = 'modalBackdrop'; bd.hidden = false;
+  env2.document.querySelector = (sel) => sel === '#modalBackdrop' ? bd : null;
+  env2.document.fire('keydown', { key: 'ArrowRight' });
+  check('弹层打开时方向键不穿透华容道棋盘', cao2.dataset.c === '1' && stt2.moves === '0');
+  bd.hidden = true;
+  env2.document.fire('keydown', { key: 'ArrowRight' });
+  check('关闭弹层后方向键恢复生效', cao2.dataset.c === '2' && stt2.moves === '1');
+  inst2.destroy();
+}
+
+// 独立 3×3 滑块 BFS 求解：返回依次点击的方块数字序列
+function refSlidingSolve(start, N) {
+  const keyOf = (a) => a.join(',');
+  const isGoal = (a) => {
+    for (let i = 0; i < N * N - 1; i++) if (a[i] !== i + 1) return false;
+    return a[N * N - 1] === 0;
+  };
+  if (isGoal(start)) return [];
+  const seen = new Map();
+  seen.set(keyOf(start), null);
+  let frontier = [start.slice()];
+  const DIRS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+  while (frontier.length) {
+    const next = [];
+    for (const s of frontier) {
+      const b = s.indexOf(0), br = (b / N) | 0, bc = b % N;
+      for (const [dr, dc] of DIRS) {
+        const nr = br + dr, nc = bc + dc;
+        if (nr < 0 || nc < 0 || nr >= N || nc >= N) continue;
+        const ni = nr * N + nc;
+        const ns = s.slice();
+        ns[b] = ns[ni]; ns[ni] = 0;
+        const k = keyOf(ns);
+        if (seen.has(k)) continue;
+        seen.set(k, { from: keyOf(s), tile: s[ni] });
+        if (isGoal(ns)) {
+          const moves = []; let ck = k, p = seen.get(ck);
+          while (p) { moves.unshift(p.tile); ck = p.from; p = seen.get(ck); }
+          return moves;
+        }
+        next.push(ns);
+      }
+    }
+    frontier = next;
+  }
+  return null;
+}
+
+function testSliding() {
+  console.log('\n=== 滑动拼图 Sliding Puzzle ===');
+  const env = makeEnv(515);
+  env.load('js/games/sliding.js');
+  const g = env.Hub.games.sliding, algo = g.algo;
+  check('滑动拼图 algo 导出存在', !!algo && typeof algo.shuffle === 'function' && typeof algo.isSolvable === 'function');
+  check('三档：3×3 / 4×4 / 5×5', g.levels.map(l => l.size).join(',') === '3,4,5');
+
+  const swapTiles = (tiles, i, j) => { const a = tiles.slice(); const t = a[i]; a[i] = a[j]; a[j] = t; return a; };
+  const s3 = algo.solvedTiles(3), s4 = algo.solvedTiles(4), s5 = algo.solvedTiles(5);
+  check('已复原局面判定为已解、可解', algo.isSolved(s3) && algo.isSolvable(s3, 3) && algo.isSolvable(s4, 4) && algo.isSolvable(s5, 5));
+  check('交换任意两张数字牌后不可解（3×3 / 4×4 / 5×5）',
+    !algo.isSolvable(swapTiles(s3, 0, 1), 3) && !algo.isSolvable(swapTiles(s3, 4, 7), 3) &&
+    !algo.isSolvable(swapTiles(s4, 0, 1), 4) && !algo.isSolvable(swapTiles(s4, 5, 14), 4) &&
+    !algo.isSolvable(swapTiles(s5, 3, 22), 5));
+  // 移动空格（等价交换空格与相邻牌）保持可解性
+  const moved = swapTiles(s4, 15, 14); // 4×4 复原态空格在 15，滑动 15 号牌到 14 号位，空格到 14
+  check('空格与相邻牌交换（合法滑动）后仍可解', algo.canSlide(moved, 4, 15) && !algo.canSlide(moved, 4, 14) && algo.isSolvable(moved, 4) && !algo.isSolvable(swapTiles(moved, 0, 1), 4));
+
+  let genOk = true; const genDetail = [];
+  for (const N of [3, 4, 5]) {
+    for (let k = 0; k < 12; k++) {
+      const t = algo.shuffle(N);
+      const sorted = t.slice().sort((a, b) => a - b).join(',');
+      const expect = Array.from({ length: N * N }, (_, i) => i).join(',');
+      if (t.length !== N * N || sorted !== expect || algo.isSolved(t) || !algo.isSolvable(t, N)) { genOk = false; genDetail.push(`N=${N} k=${k}`); }
+    }
+  }
+  check('三档各 12 次生成：合法排列、非已复原、全部保证有解', genOk, genDetail.join(' '));
+
+  const stage = makeStage(); const stats = {}; const wins = [];
+  const inst = g.init(stage, 'easy', { setStat(k, v) { stats[k] = v; }, onWin(o) { wins.push(o); } });
+  const board = stage.board.children[0].children[0];
+  const tileEls = () => board.children.filter(c => c._classes.has('slide-tile'));
+  const readTiles = () => { const arr = new Array(9).fill(0); for (const el of tileEls()) arr[+el.dataset.idx] = +el.textContent; return arr; };
+  const tileAt = (idx) => tileEls().find(el => +el.dataset.idx === idx);
+  const blankOf = (a) => a.indexOf(0);
+  const adjacentIdx = (a) => { const b = blankOf(a), br = (b / 3) | 0, bc = b % 3; for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) { const nr = br + dr, nc = bc + dc; if (nr >= 0 && nr < 3 && nc >= 0 && nc < 3) return nr * 3 + nc; } return -1; };
+  const nonAdjIdx = (a) => { const b = blankOf(a), br = (b / 3) | 0, bc = b % 3; for (let i = 0; i < 9; i++) { if (i === b) continue; const r = (i / 3) | 0, c = i % 3; if (Math.abs(r - br) + Math.abs(c - bc) !== 1) return i; } return -1; };
+
+  check('DOM：9 个底槽 + 8 个数字块，统计 8 块、0 步、00:00',
+    board.children.filter(c => c._classes.has('slide-slot')).length === 9 && tileEls().length === 8 &&
+    stats.tiles === '8' && stats.moves === '0' && stats.time === '00:00', JSON.stringify(stats));
+  let arr = readTiles();
+  check('初始排列为 0..8 的合法排列，非复原且可解', arr.includes(0) && !algo.isSolved(arr) && algo.isSolvable(arr, 3), arr.join(','));
+
+  const badIdx = nonAdjIdx(arr), badVal = arr[badIdx];
+  tileAt(badIdx).fire('click');
+  check('点击不相邻方块 → 不移动、步数不变、抖动提示',
+    stats.moves === '0' && readTiles().join(',') === arr.join(',') && tileEls().find(el => +el.textContent === badVal)._classes.has('wrong'));
+
+  const adj = adjacentIdx(arr), adjVal = arr[adj];
+  tileAt(adj).fire('click');
+  const arr2 = readTiles();
+  check('点击空格旁的方块 → 滑入空格，步数 +1', stats.moves === '1' && arr2[blankOf(arr)] === adjVal && arr2[adj] === 0 && !algo.isSolved(arr2), `moves=${stats.moves}`);
+  stage.actions.children[0].children[0].fire('click');   // 撤销
+  check('撤销 → 回到初始排列，步数归零', stats.moves === '0' && readTiles().join(',') === arr.join(','));
+
+  // 键盘：方向 = 方块滑动方向
+  arr = readTiles();
+  const b0 = blankOf(arr), r0 = (b0 / 3) | 0, c0 = b0 % 3;
+  let key, expect;
+  if (c0 > 0) { key = 'ArrowRight'; expect = b0 - 1; }
+  else if (c0 < 2) { key = 'ArrowLeft'; expect = b0 + 1; }
+  else if (r0 > 0) { key = 'ArrowDown'; expect = b0 - 3; }
+  else { key = 'ArrowUp'; expect = b0 + 3; }
+  const movedVal = arr[expect];
+  env.document.fire('keydown', { key });
+  const arr3 = readTiles();
+  check('方向键 → 对应方向的方块滑入空格', stats.moves === '1' && arr3[b0] === movedVal && arr3[expect] === 0, `key=${key}`);
+  stage.actions.children[0].children[0].fire('click');   // 撤销
+  check('撤销键盘移动', stats.moves === '0' && readTiles().join(',') === arr.join(','));
+
+  // 触摸滑动
+  const b1 = blankOf(arr), r1 = (b1 / 3) | 0, c1 = b1 % 3;
+  let dx = 0, dy = 0, swExp;
+  if (c1 > 0) { dx = 60; swExp = b1 - 1; }
+  else if (c1 < 2) { dx = -60; swExp = b1 + 1; }
+  else if (r1 > 0) { dy = 60; swExp = b1 - 3; }
+  else { dy = -60; swExp = b1 + 3; }
+  board.fire('touchstart', { touches: [{ clientX: 100, clientY: 100 }] });
+  board.fire('touchend', { changedTouches: [{ clientX: 100 + dx, clientY: 100 + dy }] });
+  const arr4 = readTiles();
+  check('触摸滑动 → 沿滑动方向的方块滑入空格', stats.moves === '1' && arr4[b1] === arr[swExp] && arr4[swExp] === 0, `dx=${dx}, dy=${dy}`);
+  stage.actions.children[0].children[0].fire('click');   // 撤销
+
+  // 重新打乱
+  stage.actions.children[0].children[1].fire('click');
+  const arrR = readTiles();
+  check('重新打乱 → 步数清零、生成新的可解排列', stats.moves === '0' && arrR.includes(0) && !algo.isSolved(arrR) &&
+    algo.isSolvable(arrR, 3) && arrR.join(',') !== arr.join(','), arrR.join(','));
+
+  // 独立 BFS 解法 → 依次点击通关
+  const path = refSlidingSolve(arrR, 3);
+  check('独立 BFS 求得 3×3 当前局面的解法', Array.isArray(path) && path.length > 0 && path.length <= 40, `len=${path && path.length}`);
+  let clicked = 0;
+  for (const val of path) {
+    const el = tileEls().find(x => +x.textContent === val);
+    if (!el) break;
+    el.fire('click');
+    clicked++;
+  }
+  check('按解法依次点击 → 复原并触发通关', clicked === path.length && algo.isSolved(readTiles()) && wins.length === 1, `clicked=${clicked}/${path && path.length}, wins=${wins.length}`);
+  const w = wins[wins.length - 1];
+  const rec = env.Hub.store.getRecord('sliding', 'easy');
+  check('通关结算：步数 = 解法长度，写入 sliding:easy 记录', !!w && w.stats.moves === path.length && w.stats.time === 0 &&
+    stats.moves === String(path.length) && !!rec && rec.moves === path.length, JSON.stringify(w && w.stats));
+  const doneSnap = readTiles().join(',');
+  tileEls()[0].fire('click');
+  check('通关后棋盘锁定并显示完成态', board._classes.has('solved') && readTiles().join(',') === doneSnap && stats.moves === String(path.length) && wins.length === 1);
+  inst.destroy();
+
+  // 弹层键盘隔离
+  const env2 = makeEnv(616);
+  env2.load('js/games/sliding.js');
+  const g2 = env2.Hub.games.sliding;
+  const st2 = makeStage(); const stats2 = {};
+  const inst2 = g2.init(st2, 'easy', { setStat(k, v) { stats2[k] = v; }, onWin() {} });
+  const board2 = st2.board.children[0].children[0];
+  const sig2 = () => board2.children.filter(c => c._classes.has('slide-tile')).map(c => c.textContent + '@' + c.dataset.idx).sort().join('|');
+  const s0 = sig2();
+  const bd = new Elem('div'); bd.id = 'modalBackdrop'; bd.hidden = false;
+  env2.document.querySelector = (sel) => sel === '#modalBackdrop' ? bd : null;
+  for (const k of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) env2.document.fire('keydown', { key: k });
+  check('弹层打开时方向键不穿透滑动拼图', sig2() === s0 && stats2.moves === '0');
+  bd.hidden = true;
+  let changed2 = false;
+  for (const k of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) {
+    env2.document.fire('keydown', { key: k });
+    if (sig2() !== s0) { changed2 = true; break; }
+  }
+  check('关闭弹层后方向键恢复生效', changed2);
+  inst2.destroy();
+}
+
+function testMemory() {
+  console.log('\n=== 记忆翻牌 Memory Match ===');
+  const env = makeEnv(717);
+  // 伪定时器：精确控制翻回延时并检查定时器清理
+  let seq = 0; const timers = new Map();
+  env.sandbox.setTimeout = (fn, ms) => { const id = ++seq; timers.set(id, { fn }); return id; };
+  env.sandbox.clearTimeout = (id) => { timers.delete(id); };
+  const flush = () => { const list = [...timers.values()]; timers.clear(); for (const t of list) t.fn(); };
+  env.load('js/games/memory.js');
+  const g = env.Hub.games.memory, algo = g.algo;
+  check('记忆翻牌 algo 导出存在', !!algo && typeof algo.buildDeck === 'function');
+  check('三档：4×3 / 4×4 / 5×4', g.levels.map(l => l.cols + 'x' + l.rows).join(',') === '4x3,4x4,5x4');
+
+  let deckOk = true; const deckDetail = [];
+  for (const lv of g.levels) {
+    const deck = algo.buildDeck(lv.cols, lv.rows);
+    const count = algo.countPairs(deck);
+    const total = lv.cols * lv.rows, pairs = total / 2;
+    if (deck.length !== total || count.kinds !== pairs || !count.allPairs || new Set(deck.map(c => c.icon)).size !== pairs) {
+      deckOk = false; deckDetail.push(lv.id);
+    }
+  }
+  check('三档发牌：张数正确、每种图案恰好两张、图案互不相同', deckOk, deckDetail.join(' '));
+
+  const stage = makeStage(); const stats = {}; const wins = [];
+  const inst = g.init(stage, 'easy', { setStat(k, v) { stats[k] = v; }, onWin(o) { wins.push(o); } });
+  const board = stage.board.children[0].children[0];
+  const cardEls = () => board.children.filter(c => c._classes.has('mem-card'));
+  check('DOM：12 张牌（6 对），初始全部扣着，统计 0 步、0/6',
+    cardEls().length === 12 && new Set(cardEls().map(c => c.dataset.icon)).size === 6 &&
+    cardEls().every(c => !c._classes.has('flipped') && !c._classes.has('matched')) &&
+    stats.moves === '0' && stats.pairs === '0/6' && stats.time === '00:00', JSON.stringify(stats));
+
+  let cards = cardEls();
+  const groups = {};
+  cards.forEach((c, i) => { (groups[c.dataset.icon] = groups[c.dataset.icon] || []).push(i); });
+  const pairA = Object.values(groups)[0], pairB = Object.values(groups)[1], pairC = Object.values(groups)[2], pairD = Object.values(groups)[3];
+
+  cards[pairA[0]].fire('click');
+  check('翻第一张牌 → 翻开但尚未计步', cards[pairA[0]]._classes.has('flipped') && stats.moves === '0');
+  cards[pairA[0]].fire('click');
+  check('再次点击已翻开的牌 → 忽略', cards[pairA[0]]._classes.has('flipped') && stats.moves === '0');
+  cards[pairA[1]].fire('click');
+  check('翻开同图案的第二张 → 配对成功，步数 +1、配对 1/6',
+    cards[pairA[0]]._classes.has('matched') && cards[pairA[1]]._classes.has('matched') &&
+    cards[pairA[0]]._classes.has('flipped') && stats.moves === '1' && stats.pairs === '1/6', JSON.stringify(stats));
+  check('配对成功不产生延时定时器', timers.size === 0);
+  cards[pairA[0]].fire('click');
+  check('已配对的牌再次点击 → 忽略', stats.moves === '1' && stats.pairs === '1/6');
+
+  cards[pairB[0]].fire('click');
+  cards[pairC[0]].fire('click');
+  check('翻开两张不同图案 → 暂时都翻开、步数 +1，并挂起翻回定时器',
+    cards[pairB[0]]._classes.has('flipped') && cards[pairC[0]]._classes.has('flipped') && stats.moves === '2' && stats.pairs === '1/6' && timers.size === 1, `timers=${timers.size}`);
+  cards[pairB[1]].fire('click');
+  check('锁定期间点击其他牌无效', !cards[pairB[1]]._classes.has('flipped') && stats.moves === '2');
+  flush();
+  check('计时到点：错配的两张翻回、解除锁定', !cards[pairB[0]]._classes.has('flipped') && !cards[pairC[0]]._classes.has('flipped') && timers.size === 0);
+  cards[pairB[0]].fire('click');
+  cards[pairB[1]].fire('click');
+  check('解除锁定后继续翻牌并完成第二组配对', stats.moves === '3' && stats.pairs === '2/6' && cards[pairB[1]]._classes.has('matched'));
+
+  cards[pairC[0]].fire('click');
+  cards[pairD[0]].fire('click');
+  check('再次错配 → 挂起翻回定时器', timers.size === 1 && stats.moves === '4');
+  stage.actions.children[0].children[0].fire('click');   // 重新开始
+  check('重开：取消旧定时器、清空翻开状态、重新发牌并清零',
+    timers.size === 0 && stats.moves === '0' && stats.pairs === '0/6' && cardEls().length === 12 &&
+    cardEls().every(c => !c._classes.has('flipped') && !c._classes.has('matched')));
+
+  // 通关：依次翻完 6 对
+  cards = cardEls();
+  const groups2 = {};
+  cards.forEach((c, i) => { (groups2[c.dataset.icon] = groups2[c.dataset.icon] || []).push(i); });
+  const pairs2 = Object.values(groups2);
+  let clicks = 0;
+  for (const pair of pairs2) {
+    cards[pair[0]].fire('click');
+    cards[pair[1]].fire('click');
+    clicks += 2;
+  }
+  const w = wins[wins.length - 1];
+  const rec = env.Hub.store.getRecord('memory', 'easy');
+  check('依次配对全部 6 对 → 触发通关（只记一次）', clicks === 12 && wins.length === 1 && stats.moves === '6' && stats.pairs === '6/6', `wins=${wins.length}, moves=${stats.moves}`);
+  check('通关结算：步数 6、用时 0，写入 memory:easy 记录', !!w && w.stats.moves === 6 && w.stats.time === 0 && !!rec && rec.moves === 6, JSON.stringify(w && w.stats));
+  cards[0].fire('click');
+  check('通关后点击任意牌无效', stats.moves === '6' && stats.pairs === '6/6' && wins.length === 1);
+  inst.destroy();
+
+  // 4×4 发牌 + destroy 清理挂起定时器
+  const stage2 = makeStage(); const stats2 = {};
+  const inst2 = g.init(stage2, 'normal', { setStat(k, v) { stats2[k] = v; }, onWin() {} });
+  const board2 = stage2.board.children[0].children[0];
+  const cards2 = board2.children.filter(c => c._classes.has('mem-card'));
+  const grp2 = {};
+  cards2.forEach((c, i) => { (grp2[c.dataset.icon] = grp2[c.dataset.icon] || []).push(i); });
+  const two = Object.values(grp2).slice(0, 2);
+  cards2[two[0][0]].fire('click');
+  cards2[two[1][0]].fire('click');
+  check('4×4 共 16 张牌（8 对）且错配后挂起 1 个定时器', cards2.length === 16 && new Set(cards2.map(c => c.dataset.icon)).size === 8 && timers.size === 1);
+  inst2.destroy();
+  check('destroy 清理未触发的翻回定时器', timers.size === 0);
+}
+
+/* ============================================================
+   Suite 7: 交互回归
    —— 延迟结算定时器 / 移动端长按与 contextmenu / 弹层键盘隔离
    ============================================================ */
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -1182,6 +1637,9 @@ async function testInteractions() {
     testSokoban();
     test2048();
     testQueens();
+    testKlotski();
+    testSliding();
+    testMemory();
     await testInteractions();
   } catch (e) {
     console.error('HARNESS ERROR:', e && e.stack || e);

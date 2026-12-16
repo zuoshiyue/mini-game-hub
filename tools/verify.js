@@ -3451,6 +3451,184 @@ function testMaze() {
 
 
 /* ============================================================
+   Suite 18: 图片素材库（免费图库下载 / 定时补充流水线 / 游戏接入）
+   ============================================================ */
+function testPhotoLibrary() {
+  console.log('\n=== 图片素材库 Photo Library ===');
+  const REPO = path.join(__dirname, '..');
+  const manifestPath = path.join(ROOT, 'assets/photos/manifest.json');
+  check('素材清单 manifest.json 存在', fs.existsSync(manifestPath));
+  let manifest = null;
+  try { manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')); } catch (e) { /* ignore */ }
+  check('清单可解析且含图源与许可信息',
+    !!manifest && manifest.license === 'Unsplash License' && /unsplash\.com\/license/.test(manifest.licenseUrl || '') &&
+    /picsum\.photos/.test(manifest.sourceUrl || '') && Array.isArray(manifest.photos) && manifest.photos.length >= 10,
+    manifest ? `photos=${manifest.photos.length}` : '');
+  const photos = (manifest && manifest.photos) || [];
+  const isWebp = (abs) => {
+    try {
+      const b = fs.readFileSync(abs);
+      return b.length > 16 && b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP';
+    } catch (e) { return false; }
+  };
+  const ids = new Set(), files = new Set(), metaOk = [];
+  let filesOk = true, sizeOk = true;
+  for (const p of photos) {
+    ids.add(String(p.id)); files.add(p.file);
+    if (!p.id || !p.author || !/^https:\/\//.test(p.page || '') || !p.file || !p.thumb) metaOk.push(p.id || '?');
+    const absFull = path.join(ROOT, p.file || ''), absThumb = path.join(ROOT, p.thumb || '');
+    if (!isWebp(absFull) || !isWebp(absThumb)) { filesOk = false; metaOk.push('webp:' + p.id); }
+    try {
+      if (fs.statSync(absFull).size < 8 * 1024 || fs.statSync(absThumb).size < 3 * 1024) sizeOk = false;
+    } catch (e) { sizeOk = false; }
+  }
+  check('每张素材都有作者/来源页，id 与文件不重复', metaOk.length === 0 && ids.size === photos.length && files.size === photos.length, metaOk.join(','));
+  check('主图与缩略图均为真实 WebP 文件且体积合理', filesOk && sizeOk);
+  check('高清主图为 1200×1200、缩略图为 480×480', photos.every(p => p.w === 1200 && p.h === 1200 && p.tw === 480 && p.th === 480));
+  check('已用 id 记录完整（供定时补充去重）', photos.every(p => Array.isArray(manifest.seen) && manifest.seen.includes(String(p.id))));
+  check('updated 时间戳合法', !!manifest.updated && !isNaN(Date.parse(manifest.updated)));
+
+  // 运行时清单 photo-manifest.js 与 manifest.json 同步
+  const runtimeSrc = fs.readFileSync(path.join(ROOT, 'js/photo-manifest.js'), 'utf8');
+  const rctx = vm.createContext({ window: {} });
+  vm.runInContext(runtimeSrc, rctx);
+  const runtimePhotos = rctx.window.MH_PHOTOS || [];
+  check('js/photo-manifest.js 与 manifest.json 完全同步',
+    runtimePhotos.length === photos.length &&
+    runtimePhotos.every((p, i) => p.id === photos[i].id && p.file === photos[i].file && p.thumb === photos[i].thumb && p.author === photos[i].author));
+  check('运行时清单带图源与许可元数据',
+    !!rctx.window.MH_PHOTO_META && rctx.window.MH_PHOTO_META.license === 'Unsplash License');
+
+  // photos.js 运行时 API
+  {
+    const env = makeEnv(901);
+    env.sandbox.MH_PHOTOS = runtimePhotos;
+    env.load('js/photos.js');
+    const P = env.Hub.photos;
+    check('Hub.photos API：all/count/byFile/title/pickMany/pickRandom',
+      !!P && P.all().length === photos.length && P.count() === photos.length &&
+      P.byFile(photos[0].thumb).id === photos[0].id && P.title(photos[0]).length > 0 &&
+      P.pickMany(3).length === 3 && new Set(P.pickMany(3).map(p => p.file)).size === 3 &&
+      P.pickMany(9999).length === 0);
+    const first = photos[0].file;
+    const rnd = P.pickRandom(first);
+    check('pickRandom(排除当前) 必定换到另一张', !!rnd && rnd.file !== first);
+    check('Hub.esc 正确转义 HTML 特殊字符', env.Hub.esc('<b>"a"&\'b\'</b>') === '&lt;b&gt;&quot;a&quot;&amp;&#39;b&#39;&lt;/b&gt;');
+    // 图库不足 2 张时 pickRandom 仍返回唯一一张
+    env.sandbox.MH_PHOTOS = runtimePhotos.slice(0, 1);
+    check('pickRandom 单图图库返回该图', P.pickRandom(null).file === runtimePhotos[0].file && P.pickMany(2).length === 0);
+  }
+
+  // 页面接入：清单脚本先于游戏脚本加载，页脚标注图源
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const iCore = html.indexOf('js/core.js');
+  const iManifest = html.indexOf('js/photo-manifest.js');
+  const iPhotos = html.indexOf('js/photos.js');
+  const iGame = html.indexOf('js/games/sudoku.js');
+  check('index.html 按序加载 photo-manifest.js / photos.js（先于游戏脚本）',
+    iCore >= 0 && iManifest > iCore && iPhotos > iManifest && iGame > iPhotos);
+  check('首页页脚标注素材来源 Lorem Picsum × Unsplash', /picsum\.photos/.test(html) && /Lorem Picsum/.test(html));
+
+  // 滑动拼图照片模式
+  {
+    const envP = makeEnv(902);
+    envP.sandbox.MH_PHOTOS = runtimePhotos.slice(0, 4);
+    envP.load('js/photos.js');
+    envP.load('js/games/sliding.js');
+    const st = makeStage(); const stats = {};
+    const inst = envP.Hub.games.sliding.init(st, 'easy', { setStat(k, v) { stats[k] = v; }, onWin() {} });
+    const wrap = st.board.children[0];
+    const board = wrap.children[0];
+    const credit = wrap.children[1];
+    const tiles = () => board.children.filter(c => c._classes.has('slide-tile'));
+    const libFiles = runtimePhotos.slice(0, 4).map(p => p.file);
+    check('照片模式：棋盘带 has-photo 且 data-photo 指向图库素材',
+      board._classes.has('has-photo') && libFiles.includes(board.dataset.photo) && tiles().length === 8);
+    const gcgrOk = tiles().every(el => {
+      const v = +el.textContent;
+      return el.dataset.gc === String((v - 1) % 3) && el.dataset.gr === String(((v - 1) / 3) | 0) && /slide-num/.test(el.innerHTML);
+    });
+    check('照片模式：每块带目标行列（--gc/--gr），数字仍可读', gcgrOk);
+    const chosen = runtimePhotos.slice(0, 4).find(p => p.file === board.dataset.photo);
+    check('照片模式：图注显示标题/作者并标注 Lorem Picsum / Unsplash',
+      credit && credit.hidden === false && credit.innerHTML.includes(chosen.author) &&
+      credit.innerHTML.includes('Lorem Picsum') && credit.innerHTML.includes('Unsplash') && credit.innerHTML.includes(chosen.page));
+    const before = board.dataset.photo;
+    const btns = st.actions.children[0].children;
+    check('滑动拼图操作区新增「🖼 换图」按钮（撤销/打乱之后）', btns.length === 3 && btns[2].textContent.includes('换图'));
+    btns[2].fire('click');
+    check('点击「换图」：切换照片、重新打乱、步数清零',
+      board.dataset.photo !== before && libFiles.includes(board.dataset.photo) && stats.moves === '0' && tiles().length === 8);
+    // 通关时照片仍然存在（底图不丢）
+    btns[0].fire('click');
+    check('换图后撤销无历史不清空照片', board._classes.has('has-photo') && tiles().length === 8);
+    inst.destroy();
+    // 无图库时回退数字模式
+    const envN = makeEnv(903);
+    envN.load('js/games/sliding.js');
+    const stN = makeStage();
+    const instN = envN.Hub.games.sliding.init(stN, 'easy', { setStat() {}, onWin() {} });
+    const boardN = stN.board.children[0].children[0];
+    check('图库缺失时自动回退数字方块（无 has-photo，图注隐藏）',
+      !boardN._classes.has('has-photo') && stN.board.children[0].children[1].hidden === true && boardN.children.filter(c => c._classes.has('slide-tile')).length === 8);
+    instN.destroy();
+  }
+
+  // 记忆翻牌照片模式
+  {
+    const envM = makeEnv(904);
+    envM.sandbox.MH_PHOTOS = runtimePhotos.slice(0, 12);
+    envM.load('js/photos.js');
+    envM.load('js/games/memory.js');
+    const st = makeStage(); const stats = {};
+    const inst = envM.Hub.games.memory.init(st, 'easy', { setStat(k, v) { stats[k] = v; }, onWin() {} });
+    const wrap = st.board.children[0];
+    const board = wrap.children[0];
+    const note = wrap.children[1];
+    const cards = () => board.children.filter(c => c._classes.has('mem-card'));
+    const thumbSet = new Set(runtimePhotos.slice(0, 12).map(p => p.thumb));
+    check('照片模式：12 张牌面使用 6 张不同的缩略图 WebP',
+      cards().length === 12 && new Set(cards().map(c => c.dataset.icon)).size === 6 &&
+      cards().every(c => thumbSet.has(c.dataset.icon) && /mem-photo/.test(c.innerHTML) && c.innerHTML.includes(c.dataset.icon)));
+    check('照片模式：底部说明标注照片来源', note.textContent.includes('照片') && note.textContent.includes('Lorem Picsum'));
+    const groups = {};
+    cards().forEach((c, i) => { (groups[c.dataset.icon] = groups[c.dataset.icon] || []).push(i); });
+    const pair = Object.values(groups)[0];
+    cards()[pair[0]].fire('click');
+    cards()[pair[1]].fire('click');
+    check('照片模式：翻开两张相同照片成功配对并计步',
+      cards()[pair[0]]._classes.has('matched') && cards()[pair[1]]._classes.has('matched') && stats.moves === '1' && stats.pairs === '1/6');
+    inst.destroy();
+    // 图库不足 6 张时回退 emoji
+    const envF = makeEnv(905);
+    envF.sandbox.MH_PHOTOS = runtimePhotos.slice(0, 3);
+    envF.load('js/photos.js');
+    envF.load('js/games/memory.js');
+    const stF = makeStage();
+    const instF = envF.Hub.games.memory.init(stF, 'easy', { setStat() {}, onWin() {} });
+    const cardsF = stF.board.children[0].children[0].children;
+    check('图库不足时回退 emoji 牌面（不出现图片）',
+      cardsF.length === 12 && cardsF.every(c => !/^assets\//.test(c.dataset.icon)) && !/mem-photo/.test(cardsF[0].innerHTML));
+    instF.destroy();
+  }
+
+  // 定时补充流水线文件与配置
+  const wfPath = path.join(REPO, '.github/workflows/update-photos.yml');
+  const fetchPath = path.join(REPO, 'tools/fetch_photos.mjs');
+  const wf = fs.existsSync(wfPath) ? fs.readFileSync(wfPath, 'utf8') : '';
+  const fetchSrc = fs.existsSync(fetchPath) ? fs.readFileSync(fetchPath, 'utf8') : '';
+  check('定时补充工作流 update-photos.yml 存在', fs.existsSync(wfPath) && fs.existsSync(fetchPath));
+  check('工作流含定时 cron 与手动触发 workflow_dispatch',
+    /schedule:[\s\S]{0,160}?-\s*cron:\s*['"][0-9*/, -]+['"]/.test(wf) && /workflow_dispatch:/.test(wf));
+  check('工作流有写权限并运行抓图脚本，变更后触发 Pages 部署',
+    /contents:\s*write/.test(wf) && /node tools\/fetch_photos\.mjs/.test(wf) && /git commit/.test(wf) && /git push/.test(wf) && /gh workflow run deploy-pages\.yml/.test(wf));
+  check('抓图脚本使用免费图库 Lorem Picsum / Unsplash License 且无第三方依赖',
+    /picsum\.photos/.test(fetchSrc) && /Unsplash License/.test(fetchSrc) && /unsplash\.com\/license/.test(fetchSrc) && !/from '(?!node:)/.test(fetchSrc));
+  check('「记住已用 id」：清单 seen 覆盖全部素材，重复抓取会去重',
+    Array.isArray(manifest.seen) && new Set(manifest.seen).size === manifest.seen.length && manifest.seen.length >= photos.length);
+}
+
+/* ============================================================
    运行
    ============================================================ */
 (async () => {
@@ -3473,6 +3651,7 @@ function testMaze() {
     testLianliankan();
     testPipes();
     testMaze();
+    testPhotoLibrary();
     await testInteractions();
   } catch (e) {
     console.error('HARNESS ERROR:', e && e.stack || e);

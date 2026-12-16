@@ -313,10 +313,13 @@ html[data-theme="light"] .icon-moon { display: none; }
 
 .site-footer {
   max-width: var(--maxw); margin: 0 auto; padding: 28px clamp(20px, 4vw, 40px) 40px;
-  border-top: 1px solid var(--line-soft); display: flex; gap: 10px;
-  font-size: 12px; color: var(--text-3);
+  border-top: 1px solid var(--line-soft); display: flex; flex-wrap: wrap; align-items: center;
+  column-gap: 10px; row-gap: 6px;
+  font-size: 12px; color: var(--text-3); line-height: 1.5;
 }
 .footer-sep { opacity: .5; }
+.footer-credit { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.footer-credit:hover { color: var(--text-2); }
 
 /* ============ 游戏视图 ============ */
 .game-shell { max-width: 720px; width: 100%; margin: 0 auto; padding: 0 clamp(12px, 3vw, 20px) 60px; }
@@ -607,6 +610,18 @@ html[data-theme="light"] .icon-moon { display: none; }
 .slide-tile.tone-4 { background: linear-gradient(150deg, #43b95a, #2a9042); }
 .slide-tile.tone-5 { background: linear-gradient(150deg, #e8ab3c, #c9861d); color: #2b1900; text-shadow: none; }
 @keyframes slideShake { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+/* 照片模式：每块显示原图的目标切片（背景尺寸 = N 倍方块，位置按目标行列偏移） */
+.board-sliding.has-photo .slide-tile { background-color: #0b0e17; background-size: calc(var(--n) * 100%) calc(var(--n) * 100%); background-position: var(--gx, 0%) var(--gy, 0%); background-repeat: no-repeat; border-color: rgba(255,255,255,.36); box-shadow: 0 2px 6px rgba(0,0,0,.34), inset 0 0 0 1px rgba(255,255,255,.16); text-shadow: none; overflow: hidden; }
+.board-sliding.has-photo .slide-tile.tile-ok { box-shadow: 0 2px 8px rgba(0,0,0,.32), inset 0 0 0 2px color-mix(in srgb, var(--success) 68%, #fff); }
+.board-sliding.has-photo .slide-tile.wrong { animation: slideShake .3s var(--ease); }
+.board-sliding.has-photo .slide-slot { opacity: .28; }
+.board-sliding .slide-tile .slide-num { display: inline-flex; align-items: center; justify-content: center; }
+.board-sliding.has-photo .slide-tile .slide-num { position: absolute; left: clamp(3px, 1.25cqw, 7px); top: clamp(3px, 1.25cqw, 7px); min-width: 1.5em; padding: .08em .34em; border-radius: 999px; background: rgba(8, 10, 18, .62); color: #fff; font-size: clamp(9px, 3.05cqw, 19px); line-height: 1.3; font-family: var(--font-mono); font-weight: 700; text-shadow: none; box-shadow: 0 1px 4px rgba(0,0,0,.32); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+.board-sliding.solved .slide-tile { border-color: rgba(255,255,255,.55); }
+.slide-credit { margin-top: 10px; font-size: 11.5px; line-height: 1.55; color: var(--text-3); text-align: center; word-break: break-word; }
+.slide-credit[hidden] { display: none; }
+.slide-credit a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.slide-credit a:hover { color: var(--text-2); }
 
 /* 记忆翻牌 Memory Match */
 .memory-wrap { width: min(100%, 460px); max-width: 100%; min-width: 0; display: flex; flex-direction: column; align-items: center; }
@@ -625,6 +640,7 @@ html[data-theme="light"] .icon-moon { display: none; }
 .mem-card.matched .mem-front { border-color: color-mix(in srgb, var(--success) 65%, transparent); background: color-mix(in srgb, var(--success) 12%, var(--surface)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--success) 45%, transparent), 0 6px 16px color-mix(in srgb, var(--success) 25%, transparent); }
 .mem-card:focus-visible { outline: none; }
 .mem-card:focus-visible .mem-inner { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--game-color, var(--accent)); border-radius: clamp(8px, 2.8cqw, 12px); }
+.mem-photo { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; user-select: none; -webkit-user-select: none; }
 
 /* ============ 新游：关灯 / 井字棋 / 五子棋 / 汉诺塔 / 一笔画 / 七巧板 / 数织 / 连连看 / 水管 / 迷宫 ============ */
 

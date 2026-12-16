@@ -1,21 +1,6 @@
 /* 自动生成，请勿手工编辑：由 tools/fetch_photos.mjs 维护 */
 window.MH_PHOTOS = [
   {
-    "id": "22",
-    "title": "路口行人",
-    "file": "assets/photos/photo-22.webp",
-    "thumb": "assets/photos/photo-22-t.webp",
-    "author": "Alejandro Escamilla",
-    "page": "https://unsplash.com/photos/du_OrQAA4r0",
-    "source": "https://picsum.photos/id/22",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16",
-    "cat": "人物"
-  },
-  {
     "id": "169",
     "title": "草地小狗",
     "file": "assets/photos/photo-169.webp",
@@ -719,6 +704,21 @@ window.MH_PHOTOS = [
     "tw": 480,
     "th": 480,
     "added": "2026-12-16"
+  },
+  {
+    "id": "129",
+    "title": "湖畔长椅",
+    "cat": "人物",
+    "file": "assets/photos/photo-129.webp",
+    "thumb": "assets/photos/photo-129-t.webp",
+    "author": "Charlie Foster",
+    "page": "https://unsplash.com/photos/A88emaZe7d8",
+    "source": "https://picsum.photos/id/129",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-16"
   }
 ];
-window.MH_PHOTO_META = {"source":"Lorem Picsum","sourceUrl":"https://picsum.photos","license":"Unsplash License","licenseUrl":"https://unsplash.com/license","licenseNote":"图片来自 Unsplash 摄影师并经 Lorem Picsum 分发，遵循 Unsplash License：可免费用于商业与非商业用途，无需事先许可；建议保留摄影师署名。","updated":"2026-12-16T05:20:15.014Z"};
+window.MH_PHOTO_META = {"source":"Lorem Picsum","sourceUrl":"https://picsum.photos","license":"Unsplash License","licenseUrl":"https://unsplash.com/license","licenseNote":"图片来自 Unsplash 摄影师并经 Lorem Picsum 分发，遵循 Unsplash License：可免费用于商业与非商业用途，无需事先许可；建议保留摄影师署名。","updated":"2026-12-16T05:33:50.436Z"};

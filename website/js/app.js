@@ -134,18 +134,59 @@
   /* ---------- 弹层 ---------- */
   const backdrop = $('#modalBackdrop');
   const modalBody = $('#modalBody');
+  const modalDialog = backdrop.querySelector('.modal');
+  const modalClose = $('#modalClose');
+  let lastFocused = null;
   function clearWinTimer() {
     if (winTimer) { clearTimeout(winTimer); winTimer = null; }
   }
+  function focusablesInModal() {
+    return Array.from(backdrop.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'))
+      .filter(n => !n.disabled && (n.offsetParent !== null || n === document.activeElement));
+  }
   function openModal(html) {
     clearWinTimer();                 // 已有新弹层要开，作废尚未触发的结算弹层
+    if (backdrop.hidden) lastFocused = document.activeElement;
     modalBody.innerHTML = html;
+    const title = modalBody.querySelector('h3');
+    if (title) {
+      title.id = 'modalTitle';
+      modalDialog.setAttribute('aria-label', title.textContent);
+    } else {
+      modalDialog.setAttribute('aria-label', '提示');
+    }
     backdrop.hidden = false;
+    if (modalClose) modalClose.focus({ preventScroll: true });
   }
-  function closeModal() { clearWinTimer(); backdrop.hidden = true; }
-  $('#modalClose').addEventListener('click', closeModal);
+  function closeModal() {
+    clearWinTimer();
+    if (backdrop.hidden) return;
+    backdrop.hidden = true;
+    if (lastFocused && lastFocused.isConnected && lastFocused !== document.body) {
+      try { lastFocused.focus({ preventScroll: true }); } catch (e) {}
+    } else if (backdrop.contains(document.activeElement)) {
+      // 鼠标打开时触发元素本就没有焦点：主动失焦，别把焦点留在隐藏的弹层里
+      try { document.activeElement.blur(); } catch (e) {}
+    }
+    lastFocused = null;
+  }
+  modalClose.addEventListener('click', closeModal);
   backdrop.addEventListener('click', e => { if (e.target === backdrop) closeModal(); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !backdrop.hidden) closeModal(); });
+  document.addEventListener('keydown', e => {
+    if (backdrop.hidden) return;
+    if (e.key === 'Escape') { closeModal(); return; }
+    if (e.key !== 'Tab') return;
+    // 焦点圈定在弹层内，避免 Tab 移到背后的棋盘上
+    const list = focusablesInModal();
+    if (!list.length) { e.preventDefault(); return; }
+    const first = list[0], last = list[list.length - 1];
+    const active = document.activeElement;
+    if (e.shiftKey) {
+      if (active === first || !backdrop.contains(active)) { e.preventDefault(); last.focus(); }
+    } else if (active === last || !backdrop.contains(active)) {
+      e.preventDefault(); first.focus();
+    }
+  });
 
   function showWin(info) {
     clearWinTimer();
@@ -207,7 +248,7 @@
       const lvl = g?.levels.find(l => l.id === lid);
       const names = { time: '用时', moves: '步数', pushes: '推动', mistakes: '错误', score: '分数' };
       const detail = Object.entries(v).filter(([kk]) => kk !== 'at').map(([kk, vv]) => `${names[kk] || kk} ${kk === 'time' ? vv + 's' : vv}`).join(' · ');
-      const date = new Date(v.at).toLocaleDateString('zh-CN');
+      const date = v.at ? new Date(v.at).toLocaleDateString('zh-CN') : '—';
       return `<tr><td>${g?.name || gid} · ${lvl?.label || lid}</td><td class="mono">${detail}</td><td>${date}</td></tr>`;
     }).join('');
     openModal(`
@@ -227,12 +268,15 @@
     document.documentElement.setAttribute('data-theme', t);
     themeBtn.setAttribute('aria-label', t === 'light' ? '切换到深色主题' : '切换到浅色主题');
   }
-  const savedTheme = localStorage.getItem('mh_theme');
+  // 隐私模式/禁用存储时 localStorage 可能抛异常，不能让它中断后续初始化
+  let savedTheme = null;
+  try { savedTheme = localStorage.getItem('mh_theme'); } catch (e) {}
   if (savedTheme) applyTheme(savedTheme);
   else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) applyTheme('light');
   themeBtn.addEventListener('click', () => {
     const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
-    applyTheme(next); localStorage.setItem('mh_theme', next);
+    applyTheme(next);
+    try { localStorage.setItem('mh_theme', next); } catch (e) {}
   });
 
   /* ---------- 导航绑定 ---------- */

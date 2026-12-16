@@ -349,6 +349,34 @@ window.MH_PHOTOS = [
     "tw": 480,
     "th": 480,
     "added": "2026-12-16"
+  },
+  {
+    "id": "436",
+    "title": "",
+    "file": "assets/photos/photo-436.webp",
+    "thumb": "assets/photos/photo-436-t.webp",
+    "author": "Lucas Theis",
+    "page": "https://unsplash.com/photos/MO-30jajbrM",
+    "source": "https://picsum.photos/id/436",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-16"
+  },
+  {
+    "id": "301",
+    "title": "",
+    "file": "assets/photos/photo-301.webp",
+    "thumb": "assets/photos/photo-301-t.webp",
+    "author": "Tirza van Dijk",
+    "page": "https://unsplash.com/photos/Tn4Su6l4j_s",
+    "source": "https://picsum.photos/id/301",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-16"
   }
 ];
-window.MH_PHOTO_META = {"source":"Lorem Picsum","sourceUrl":"https://picsum.photos","license":"Unsplash License","licenseUrl":"https://unsplash.com/license","licenseNote":"图片来自 Unsplash 摄影师并经 Lorem Picsum 分发，遵循 Unsplash License：可免费用于商业与非商业用途，无需事先许可；建议保留摄影师署名。","updated":"2026-12-16T04:15:34.889Z"};
+window.MH_PHOTO_META = {"source":"Lorem Picsum","sourceUrl":"https://picsum.photos","license":"Unsplash License","licenseUrl":"https://unsplash.com/license","licenseNote":"图片来自 Unsplash 摄影师并经 Lorem Picsum 分发，遵循 Unsplash License：可免费用于商业与非商业用途，无需事先许可；建议保留摄影师署名。","updated":"2026-12-16T04:19:41.997Z"};

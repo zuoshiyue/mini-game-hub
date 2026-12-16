@@ -289,7 +289,9 @@
       '每行、每列各有且仅有一只猫咪。',
       '每种颜色区域内各有且仅有一只猫咪。',
       '猫咪之间不能相邻，斜对角也算相邻。',
-      '点击格子依次切换「空 → 猫咪 → ✕ 排除」；桌面端右键可直接切换 ✕ 排除。',
+      '点击格子依次切换「空 → ✕ → 猫咪」；点击已放的猫咪会选中它，再点一次可把猫咪移除；桌面端右键可直接切换 ✕。',
+      '选中一只猫咪后点「一键打叉」，会把它所在的行、同一列以及周围 8 格全部标为 ✕。',
+      '每行、每列、每个区域都必须有一只猫：同一行/列出现两只猫，或某行/列/区域被 ✕ 填满却没有猫，都会给出红色错误提示。',
       '冲突的猫咪会红色高亮。放满全部猫咪且无冲突即通关，用时越短越好。'
     ],
     icon: '<svg viewBox="0 0 24 24"><path d="M5 9.6 4 3.4l5.6 3a9.2 9.2 0 0 1 4.8 0L20 3.4l-1 6.2a8 8 0 1 1-14 0Z"/><path d="M9.2 12.4h.01M14.8 12.4h.01"/><path d="M10.4 15.4c.5.7 2.7.7 3.2 0"/></svg>',
@@ -309,7 +311,8 @@
       let regions = null, solution = null;
       let states = new Uint8Array(N * N);   // 0 空 / 1 猫 / 2 ✕
       const history = [];
-      let hints = 0, won = false, conflicts = new Set();
+      let hints = 0, won = false, conflicts = new Set(), dead = new Set(), issueText = '';
+      let selected = -1;                   // 当前选中的猫咪格（-1 为未选中）
 
       /* ---- 棋盘骨架 ---- */
       const wrap = H.el('div', 'queens-wrap');
@@ -320,12 +323,17 @@
         const cell = H.el('button', 'queens-cell');
         cell.type = 'button';
         cell.dataset.idx = String(i);
-        cell.addEventListener('click', () => cycle(i));
+        cell.addEventListener('click', () => onCellClick(i));
         cell.addEventListener('contextmenu', e => { e.preventDefault(); toggleMark(i); });
         board.appendChild(cell);
         cells.push(cell);
       }
       wrap.appendChild(board);
+      const msg = H.el('div', 'queens-msg');
+      msg.setAttribute('role', 'status');
+      msg.setAttribute('aria-live', 'polite');
+      msg.hidden = true;
+      wrap.appendChild(msg);
       stage.board.innerHTML = '';
       stage.board.appendChild(wrap);
 
@@ -340,6 +348,8 @@
         return b;
       }
       mkAction('↶ 撤销', undo);
+      const autoBtn = mkAction('🎯 一键打叉', autoCross);
+      autoBtn.title = '先点选一只猫咪，再点这里：把它所在的行、同一列和周围 8 格全部标为 ✕';
       mkAction('💡 提示', hint, 'primary');
       mkAction('🔄 重新开始', resetBoard);
       mkAction('✨ 换一题', newPuzzle);
@@ -358,6 +368,9 @@
         hints = 0;
         won = false;
         conflicts = new Set();
+        dead = new Set();
+        issueText = '';
+        selected = -1;
         for (let i = 0; i < N * N; i++) {
           const cell = cells[i];
           cell.style.setProperty('--rc', PALETTE[regions[i] % PALETTE.length]);
@@ -365,7 +378,7 @@
           cell.dataset.state = '0';
           cell.dataset.sig = '';
           cell.innerHTML = '';
-          cell.classList.remove('cat', 'mark', 'conflict');
+          cell.classList.remove('cat', 'mark', 'conflict', 'selected', 'dead');
         }
         timer.reset();
         timer.start();
@@ -374,20 +387,69 @@
 
       /* ---- 变更记录 / 撤销 ---- */
       function applyChanges(changes) {
+        if (!changes.length) return;
         const before = changes.map(ch => ({ i: ch.i, state: states[ch.i] }));
         for (const ch of changes) states[ch.i] = ch.state;
         history.push(before);
         afterChange(true);
       }
-      function cycle(i) {
+
+      /* 点击规则：空 → ✕ → 猫咪 → 空。
+         - 空 / ✕：直接切换，并取消当前选中的猫咪；
+         - 猫咪：未选中 → 选中它（供「一键打叉」使用）；已选中 → 移除（回到空）。 */
+      function onCellClick(i) {
         if (won) return;
         const cur = states[i];
-        const next = cur === 0 ? 1 : cur === 1 ? 2 : 0;
-        applyChanges([{ i, state: next }]);
+        if (cur === 0) {
+          selected = -1;
+          applyChanges([{ i, state: 2 }]);
+        } else if (cur === 2) {
+          selected = i;
+          applyChanges([{ i, state: 1 }]);
+        } else {
+          if (selected === i) {
+            selected = -1;
+            applyChanges([{ i, state: 0 }]);
+          } else {
+            selected = i;
+            renderCells();
+          }
+        }
       }
       function toggleMark(i) {
         if (won) return;
         applyChanges([{ i, state: states[i] === 2 ? 0 : 2 }]);
+      }
+
+      /* 一键打叉：把选中的猫咪所在的行、同一列以及周围 8 格全部标为 ✕
+         （不覆盖其它猫咪，冲突的猫咪仍由冲突高亮与错误提示标出） */
+      function autoCross() {
+        if (won) return;
+        if (selected < 0 || states[selected] !== 1) {
+          H.toast('请先点选一只猫咪，再点「一键打叉」');
+          return;
+        }
+        const r = selected / N | 0, c = selected % N;
+        const changes = [];
+        let skippedCats = 0;
+        for (let i = 0; i < N * N; i++) {
+          if (i === selected) continue;
+          const rr = i / N | 0, cc = i % N;
+          if (!(rr === r || cc === c || (Math.abs(rr - r) <= 1 && Math.abs(cc - c) <= 1))) continue;
+          if (states[i] === 2) continue;
+          if (states[i] === 1) { skippedCats++; continue; }
+          changes.push({ i, state: 2 });
+        }
+        if (!changes.length) {
+          H.toast(skippedCats
+            ? '没有可打叉的空格（已被 ✕ 或其它猫咪占据）'
+            : '这只猫咪所在的行、列和周围 8 格已经全是 ✕ 了');
+          return;
+        }
+        applyChanges(changes);
+        H.toast(skippedCats
+          ? `已打叉 ${changes.length} 格，跳过 ${skippedCats} 只冲突猫`
+          : `已一键打叉 ${changes.length} 格`);
       }
       function undo() {
         if (won || !history.length) { H.toast('没有可撤销的操作'); return; }
@@ -426,8 +488,9 @@
         }
         setState(target, 1);
         hints++;
+        selected = target;   // 提示放下的猫咪自动选中，便于接着「一键打叉」
         applyChanges(changes);
-        H.toast('已放置一只猫咪');
+        H.toast('已放置猫咪，可点「一键打叉」');
       }
 
       /* ---- 重新开始（同一题清空）/ 换一题 ---- */
@@ -437,11 +500,14 @@
         hints = 0;
         won = false;
         conflicts = new Set();
+        dead = new Set();
+        issueText = '';
+        selected = -1;
         for (let i = 0; i < N * N; i++) {
           cells[i].dataset.state = '0';
           cells[i].dataset.sig = '';
           cells[i].innerHTML = '';
-          cells[i].classList.remove('cat', 'mark', 'conflict');
+          cells[i].classList.remove('cat', 'mark', 'conflict', 'selected', 'dead');
         }
         timer.reset();
         timer.start();
@@ -453,39 +519,111 @@
         H.toast('已生成新一题');
       }
 
-      /* ---- 冲突判定 ---- */
-      function computeConflicts() {
+      /* ---- 局面分析：冲突格、死格（全 ✕ 的行/列/区域）与错误提示文案 ---- */
+      function analyzeBoard() {
+        const conf = new Set(), deadSet = new Set();
+        const rowCats = new Array(N).fill(0), colCats = new Array(N).fill(0), regCats = new Array(N).fill(0);
+        const rowMark = new Array(N).fill(0), colMark = new Array(N).fill(0), regMark = new Array(N).fill(0);
         const cats = [];
-        for (let i = 0; i < N * N; i++) if (states[i] === 1) cats.push(i);
-        const conf = new Set();
+        for (let i = 0; i < N * N; i++) {
+          const r = i / N | 0, c = i % N, g = regions[i], st = states[i];
+          if (st === 1) { cats.push(i); rowCats[r]++; colCats[c]++; regCats[g]++; }
+          else if (st === 2) { rowMark[r]++; colMark[c]++; regMark[g]++; }
+        }
+
+        // 1) 猫咪冲突：同行 / 同列 / 同区域 / 相邻（含斜对角）
+        let diagAdj = 0;
         for (let a = 0; a < cats.length; a++) {
           const ia = cats[a], ra = ia / N | 0, ca = ia % N, ga = regions[ia];
           for (let b = a + 1; b < cats.length; b++) {
-            const ib = cats[b], rb = ib / N | 0, cb = ib % N;
-            if (ra === rb || ca === cb || ga === regions[ib] || (Math.abs(ra - rb) <= 1 && Math.abs(ca - cb) <= 1)) {
+            const ib = cats[b], rb = ib / N | 0, cb = ib % N, gb = regions[ib];
+            const sameRow = ra === rb, sameCol = ca === cb, sameReg = ga === gb;
+            const adjacent = Math.abs(ra - rb) <= 1 && Math.abs(ca - cb) <= 1;
+            if (sameRow || sameCol || sameReg || adjacent) {
               conf.add(ia);
               conf.add(ib);
+              if (adjacent && !sameRow && !sameCol) diagAdj++;
             }
           }
         }
-        return conf;
+
+        const messages = [];
+        for (let r = 0; r < N; r++) {
+          if (rowCats[r] > 1) messages.push(`第 ${r + 1} 行有 ${rowCats[r]} 只猫咪（每行只能 1 只）`);
+        }
+        for (let c = 0; c < N; c++) {
+          if (colCats[c] > 1) messages.push(`第 ${c + 1} 列有 ${colCats[c]} 只猫咪（每列只能 1 只）`);
+        }
+        const regDup = [];
+        for (let g = 0; g < N; g++) if (regCats[g] > 1) regDup.push(regCats[g]);
+        if (regDup.length === 1) messages.push(`有一种颜色区域里放了 ${regDup[0]} 只猫咪（每区只能 1 只）`);
+        else if (regDup.length > 1) messages.push(`有 ${regDup.length} 个颜色区域各放了多只猫咪（每区只能 1 只）`);
+        if (diagAdj) messages.push('有两只猫咪斜向相邻了（斜对角也不能相邻）');
+
+        // 2) 死行 / 死列 / 死区域：一只猫都没有，且整条线/整个区域已全部被 ✕ 填满
+        for (let r = 0; r < N; r++) {
+          if (rowCats[r] === 0 && rowMark[r] === N) {
+            messages.push(`第 ${r + 1} 行已全部打满 ✕，这一行没有位置放猫咪了`);
+            for (let c = 0; c < N; c++) deadSet.add(r * N + c);
+          }
+        }
+        for (let c = 0; c < N; c++) {
+          if (colCats[c] === 0 && colMark[c] === N) {
+            messages.push(`第 ${c + 1} 列已全部打满 ✕，这一列没有位置放猫咪了`);
+            for (let r = 0; r < N; r++) deadSet.add(r * N + c);
+          }
+        }
+        let deadRegs = 0;
+        for (let g = 0; g < N; g++) {
+          if (regCats[g] === 0 && regMark[g] === N) {
+            deadRegs++;
+            for (let i = 0; i < N * N; i++) if (regions[i] === g) deadSet.add(i);
+          }
+        }
+        if (deadRegs === 1) messages.push('有一种颜色区域已全部打满 ✕，没有位置放猫咪了');
+        else if (deadRegs > 1) messages.push(`有 ${deadRegs} 个颜色区域已全部打满 ✕，没有位置放猫咪了`);
+
+        let text = '';
+        if (messages.length) {
+          text = messages.length > 2
+            ? messages.slice(0, 2).join('；') + `（等共 ${messages.length} 处问题）`
+            : messages.join('；');
+        }
+        return { conflicts: conf, dead: deadSet, messages, text };
       }
 
       function renderCells() {
         for (let i = 0; i < N * N; i++) {
           const cell = cells[i], st = states[i];
           const isConf = st === 1 && conflicts.has(i);
+          const isSel = st === 1 && i === selected;
+          const isDead = st === 2 && dead.has(i);
           const sig = st + (isConf ? 'c' : '');
           cell.classList.toggle('cat', st === 1);
           cell.classList.toggle('mark', st === 2);
           cell.classList.toggle('conflict', isConf);
+          cell.classList.toggle('selected', isSel);
+          cell.classList.toggle('dead', isDead);
           if (cell.dataset.sig !== sig) {
             cell.dataset.sig = sig;
             cell.innerHTML = st === 1 ? CAT_SVG : st === 2 ? X_SVG : '';
           }
-          const label = st === 1 ? (isConf ? '猫咪（冲突）' : '猫咪') : st === 2 ? '已排除' : '空';
+          const label = st === 1
+            ? (isConf ? '猫咪（冲突）' : isSel ? '猫咪（已选中）' : '猫咪')
+            : st === 2 ? (isDead ? '已排除，所在行/列或区域已无空位' : '已排除') : '空';
           cell.setAttribute('aria-label', `第 ${(i / N | 0) + 1} 行第 ${(i % N) + 1} 列，${label}`);
         }
+        autoBtn.classList.toggle('armed', selected >= 0 && states[selected] === 1);
+      }
+
+      function renderMessage() {
+        if (!issueText) {
+          if (!msg.hidden) msg.hidden = true;
+          if (msg.textContent) msg.textContent = '';
+          return;
+        }
+        msg.textContent = issueText;
+        msg.hidden = false;
       }
 
       function refreshStats() {
@@ -498,10 +636,15 @@
       }
 
       function afterChange(checkWinFlag) {
-        conflicts = computeConflicts();
+        if (selected >= 0 && states[selected] !== 1) selected = -1;
+        const info = analyzeBoard();
+        conflicts = info.conflicts;
+        dead = info.dead;
+        issueText = info.text;
         renderCells();
+        renderMessage();
         const cats = refreshStats();
-        if (checkWinFlag && !won && cats === N && conflicts.size === 0) {
+        if (checkWinFlag && !won && cats === N && conflicts.size === 0 && !info.messages.length) {
           won = true;
           timer.stop();
           const stats = { time: timer.get(), hints };

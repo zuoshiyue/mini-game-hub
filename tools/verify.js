@@ -38,7 +38,7 @@ class Elem {
     this.children = [];
     this.parentNode = null;
     this._listeners = {};
-    this.style = { cssText: '', setProperty() {} };
+    this.style = { cssText: '', _props: {}, setProperty(k, v) { this._props[k] = String(v); } };
     this.dataset = {};
     this.attrs = {};
     this._text = '';
@@ -608,6 +608,55 @@ function testMinesweeper() {
   wc[center].fire('click'); wc[center].fire('click');
   check('和弦时旗插错位置 → 踩雷判负', wrongGame.rec.wins.some(w => w.lost));
   wrongGame.inst.destroy();
+
+  // 5) 桌面端整盘可见：fitCellSize 的几何约束
+  const fit = g.algo && g.algo.fitCellSize;
+  check('algo 导出 fitCellSize', typeof fit === 'function');
+  if (typeof fit === 'function') {
+    let boundsOk = true, capOk = true;
+    const cases = [
+      [16, 30, 1188, 524], [16, 30, 1136, 344], [16, 30, 891, 392],
+      [16, 30, 640, 300], [9, 9, 628, 700], [16, 16, 628, 700],
+      [16, 30, 1280, 900], [16, 30, 900, 400], [16, 30, 500, 260]
+    ];
+    for (const [r, c, w, h] of cases) {
+      const s = fit(r, c, w, h);
+      if (c * s + 2 * (c - 1) > w + 0.01 || r * s + 2 * (r - 1) > h + 0.01) boundsOk = false;
+      if (s > 34 || s < 12 - 1e-6) capOk = false;
+    }
+    check('9 组宽高样本：棋盘宽高都不超出可用区域', boundsOk);
+    check('格子边长始终落在 12–34px', capOk);
+    check('测不到尺寸时退化为上限 34px', fit(16, 30, 0, 0) === 34 && fit(0, 0, 600, 600) === 34);
+    check('宽高充足时保持原桌面尺寸 34px', fit(16, 30, 2000, 2000) === 34);
+    check('高度受限时按高度收缩', (() => { const s = fit(16, 30, 2000, 400); return s < 34 && 16 * s + 30 <= 400.01; })());
+    check('宽度受限时按宽度收缩', (() => { const s = fit(16, 30, 700, 2000); return s < 34 && 30 * s + 58 <= 700.01; })());
+  }
+
+  // 6) 桌面环境下 init 确实应用 fit；手机环境保持滚动查看
+  const envFit = makeEnv(9);
+  envFit.sandbox.matchMedia = () => ({ matches: true });
+  envFit.sandbox.innerHeight = 900;
+  envFit.load('js/games/minesweeper.js');
+  const gf = envFit.Hub.games.minesweeper;
+  const stF = makeStage();
+  stF.board.clientWidth = 1188;
+  const instF = gf.init(stF, 'expert', { setStat() {}, onWin() {} });
+  const fb = stF.board.children[0];
+  check('桌面高级盘：board 加 fit 类、body 加 mine-wide',
+    fb._classes.has('fit') && envFit.document.body._classes.has('mine-wide'));
+  const cellPx = parseFloat(fb.style._props['--mine-cell']);
+  check('桌面高级盘：--mine-cell 落在 12–34px', cellPx >= 12 && cellPx <= 34, 'cell=' + cellPx);
+  check('桌面高级盘：480 格齐全且计算尺寸不超可用宽高',
+    fb.children.length === 480 && 30 * cellPx + 58 <= 1188.01 && 16 * cellPx + 30 <= 804.01,
+    `cell=${cellPx} cells=${fb.children.length}`);
+  instF.destroy();
+  check('destroy 后移除 mine-wide', !envFit.document.body._classes.has('mine-wide'));
+
+  const stM = makeStage();
+  stM.board.clientWidth = 350;
+  const instM = g.init(stM, 'expert', { setStat() {}, onWin() {} });
+  check('非桌面环境不加 fit（保留原有滚动查看）', !stM.board.children[0]._classes.has('fit'));
+  instM.destroy();
 }
 
 /* ============================================================

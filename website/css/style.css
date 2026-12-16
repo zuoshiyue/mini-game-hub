@@ -415,6 +415,20 @@ html[data-theme="light"] .icon-moon { display: none; }
 
 /* 扫雷 */
 .board-mine { display: grid; gap: 2px; width: max-content; max-width: 100%; overflow: auto; margin: 0 auto; }
+/* 桌面端整盘可见：格子边长由 JS 依可用宽高写入 --mine-cell，字体/圆角随之缩放 */
+.board-mine.fit { --mine-cell: 34px; overflow: visible; }
+.board-mine.fit .mine-cell {
+  width: var(--mine-cell); height: var(--mine-cell);
+  font-size: clamp(9px, calc(var(--mine-cell) * .48), 15px);
+  border-radius: clamp(2px, calc(var(--mine-cell) * .12), 4px);
+}
+@media (min-width: 900px) and (hover: hover) {
+  /* 高级 30×16 雷区需要更宽的游戏区；仅放宽棋盘，难度/统计/操作栏仍居中收窄 */
+  body.mine-wide .game-shell { max-width: min(96vw, 1280px); }
+  body.mine-wide .difficulty-bar,
+  body.mine-wide .stat-row,
+  body.mine-wide .action-row { max-width: 720px; margin-left: auto; margin-right: auto; }
+}
 .mine-cell {
   width: clamp(24px, 7.5vw, 34px); height: clamp(24px, 7.5vw, 34px);
   display: grid; place-items: center; border-radius: 4px;

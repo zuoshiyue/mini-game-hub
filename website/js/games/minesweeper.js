@@ -1,5 +1,6 @@
 /* ============================================================
    MINESWEEPER — 三档难度 + 首击保护 + 长按插旗 + 递归展开
+   桌面端整盘可见：按可用宽高反推格子边长（fitCellSize）
    ============================================================ */
 (function () {
   'use strict';
@@ -11,13 +12,32 @@
     { id: 'expert', label: '高级', rows: 16, cols: 30, mines: 99 }
   ];
 
+  const CELL_GAP = 2;            // 与 .board-mine 的 gap 保持一致
+  const CELL_MAX = 34;           // 桌面舒适上限（与原固定尺寸一致）
+  const CELL_MIN = 12;           // 极矮窗口的下限，避免数字挤没
+  const DESKTOP_Q = '(min-width: 900px) and (hover: hover)';
+
+  /* 由「棋盘可用宽度 / 可用高度」反推格子边长，向下取整到 0.01px，
+     保证 cols*cell + gap*(cols-1) <= maxW 且 rows*cell + gap*(rows-1) <= maxH。
+     测不到尺寸时返回上限（退化为原来的固定尺寸）。纯函数，供校验器直接测试。 */
+  function fitCellSize(rows, cols, maxW, maxH, maxCell, minCell) {
+    const hi = maxCell == null ? CELL_MAX : maxCell;
+    const lo = minCell == null ? CELL_MIN : minCell;
+    if (!(maxW > 0) || !(maxH > 0) || !(rows > 0) || !(cols > 0)) return hi;
+    const byW = (maxW - CELL_GAP * (cols - 1)) / cols;
+    const byH = (maxH - CELL_GAP * (rows - 1)) / rows;
+    const size = Math.min(hi, byW, byH);
+    return Math.max(lo, Math.floor(size * 100) / 100);
+  }
+
   Hub.registerGame({
     id: 'minesweeper',
     name: '扫雷',
     en: 'MINESWEEPER',
     color: 'var(--c-mine)',
-    desc: '找出所有地雷，揭开其余方格。数字代表周围八格中的雷数。首击永远安全。',
+    desc: '找出所有地雷，揭开其余方格。数字代表周围八格中的雷数。首击永远安全；电脑端会自动缩放，让整块雷区一眼看全。',
     levels: LEVELS,
+    algo: { fitCellSize },
     rules: [
       '点击方格揭开它；数字表示周围 8 格中有几颗雷。',
       '右键（手机长按）在疑似雷的格子上插旗标记。',
@@ -42,6 +62,30 @@
       const board = H.el('div', 'board board-mine');
       board.style.gridTemplateColumns = `repeat(${C}, auto)`;
       const cells = [];
+
+      /* ---- 桌面端整盘可见 ----
+         大棋盘（高级 30×16）在电脑上不再横向滚动：加宽游戏区，
+         并按棋盘宿主实际宽度与视口剩余高度反推格子边长，写入 --mine-cell。
+         手机 / 无测量能力的环境保持原来的固定尺寸 + 滚动查看。 */
+      const wideShell = C >= 24;
+      if (wideShell) document.body.classList.add('mine-wide');
+
+      function isDesktop() {
+        return typeof window.matchMedia === 'function' && !!window.matchMedia(DESKTOP_Q).matches;
+      }
+      function fitBoard() {
+        if (!isDesktop()) { board.classList.remove('fit'); return; }
+        const host = board.parentNode;
+        const availW = host && host.clientWidth;
+        if (!availW) { board.classList.remove('fit'); return; }   // 测不到宽度时退回默认尺寸
+        const vh = window.innerHeight || 900;
+        const rect = board.getBoundingClientRect ? board.getBoundingClientRect() : null;
+        const top = rect ? Math.max(0, rect.top || 0) : 0;
+        const availH = Math.max(160, vh - top - 96);              // 预留操作区与面板内边距
+        const cell = fitCellSize(R, C, availW, availH);
+        board.style.setProperty('--mine-cell', cell + 'px');
+        board.classList.add('fit');
+      }
 
       function reset() {
         mines = Array.from({ length: R }, () => new Array(C).fill(false));
@@ -330,8 +374,16 @@
       stage.board.innerHTML = '';
       stage.board.appendChild(board);
       reset();
+      fitBoard();
+      window.addEventListener('resize', fitBoard);
 
-      return { destroy() { timer.stop(); clearLongPress(); clearChordWarn(); clearNumPick(); } };
+      return {
+        destroy() {
+          timer.stop(); clearLongPress(); clearChordWarn(); clearNumPick();
+          window.removeEventListener('resize', fitBoard);
+          if (wideShell) document.body.classList.remove('mine-wide');
+        }
+      };
     }
   });
 })();

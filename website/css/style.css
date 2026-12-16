@@ -462,6 +462,7 @@ html[data-theme="light"] .icon-moon { display: none; }
 }
 .board-2048-overlay h3 { font-family: var(--font-display); font-size: 30px; }
 .board-2048-overlay p { color: var(--text-2); font-size: 14px; }
+.board-2048-overlay .action-btn { flex: none; min-width: 148px; }
 
 /* 猫咪皇后 Queens */
 .queens-wrap { width: min(100%, 480px); max-width: 100%; min-width: 0; display: flex; flex-direction: column; container-type: inline-size; }

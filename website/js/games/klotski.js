@@ -12,10 +12,10 @@
   const DIR_CLASS = { '-1,0': 'hd-up', '1,0': 'hd-down', '0,-1': 'hd-left', '0,1': 'hd-right' };
 
   const LEVELS = [
-    { id: 'easy',   label: '入门', name: '初露锋芒', rows: ['VSVV', 'VSVV', 'VCC.', 'VCC.', 'HHSS'], optimal: 24 },
-    { id: 'normal', label: '进阶', name: '齐头并进', rows: ['VVVV', 'VVVV', 'CCSS', 'CCSS', '..HH'], optimal: 46 },
-    { id: 'hard',   label: '困难', name: '层层设防', rows: ['S.S.', 'VVCC', 'VVCC', 'VVSS', 'VVHH'], optimal: 70 },
-    { id: 'expert', label: '高手', name: '横刀立马', rows: ['VCCV', 'VCCV', 'VHHV', 'VSSV', 'S..S'], optimal: 116 }
+    { id: 'easy',   label: '入门', name: '初露锋芒', rows: ['VSVV', 'VSVV', 'VCC.', 'VCC.', 'HHSS'], optimal: 24,  minOptimal: 10, maxOptimal: 34 },
+    { id: 'normal', label: '进阶', name: '齐头并进', rows: ['VVVV', 'VVVV', 'CCSS', 'CCSS', '..HH'], optimal: 46,  minOptimal: 35, maxOptimal: 58 },
+    { id: 'hard',   label: '困难', name: '层层设防', rows: ['S.S.', 'VVCC', 'VVCC', 'VVSS', 'VVHH'], optimal: 70,  minOptimal: 59, maxOptimal: 90 },
+    { id: 'expert', label: '高手', name: '横刀立马', rows: ['VCCV', 'VCCV', 'VHHV', 'VSSV', 'S..S'], optimal: 116, minOptimal: 91, maxOptimal: 132 }
   ];
 
   /* ---- 布局解析：C=曹操 2×2，V=竖将 1×2，H=横将 2×1，S=卒 1×1，.=空 ---- */
@@ -143,22 +143,155 @@
     return null;
   }
 
+  /* ============================================================
+     随机可解布局生成器
+     华容道所有方块都只能滑入空格，移动可逆 —— 因此从「已解目标局面」
+     做一次全状态 BFS，记录每个可达布局的最少单格步数；按难度步数区间
+     随机抽取一个布局，天然保证可解，且给出真实最优步数。
+     ============================================================ */
+  /* 枚举全部「胜利态」：曹操占第 4、5 行的中间两列（索引 13,14,17,18），
+     其余 4 竖将、1 横将、4 卒、2 空格的任意合法摆法都算通关。 */
+  function goalStates() {
+    const WID = W, HEI = HGT;
+    const occ = new Uint8Array(WID * HEI);
+    for (const i of [13, 14, 17, 18]) occ[i] = 1;
+    const free = [];
+    for (let i = 0; i < WID * HEI; i++) if (!occ[i]) free.push(i);
+    const vPairs = [];
+    for (let r = 0; r < HEI - 1; r++) for (let c = 0; c < WID; c++) {
+      if (!occ[r * WID + c] && !occ[(r + 1) * WID + c]) vPairs.push([r * WID + c, (r + 1) * WID + c]);
+    }
+    const hPairs = [];
+    for (let r = 0; r < HEI; r++) for (let c = 0; c < WID - 1; c++) {
+      if (!occ[r * WID + c] && !occ[r * WID + c + 1]) hPairs.push([r * WID + c, r * WID + c + 1]);
+    }
+    const base = new Array(WID * HEI).fill('.');
+    for (const i of [13, 14, 17, 18]) base[i] = 'C';
+    const out = new Set();
+    // 选 4 组互不重叠的竖将（占 8 格），再选 1 组不重叠的横将（2 格），剩下 6 格里选 2 个为空、其余为卒
+    function recV(start, chosen, used) {
+      if (chosen.length === 4) {
+        for (const h of hPairs) {
+          if (used.has(h[0]) || used.has(h[1])) continue;
+          const b2 = new Set(used); b2.add(h[0]); b2.add(h[1]);
+          const rem = [];
+          for (const i of free) if (!b2.has(i)) rem.push(i);
+          if (rem.length !== 6) continue;
+          for (let a = 0; a < rem.length; a++) for (let b = a + 1; b < rem.length; b++) {
+            const arr = base.slice();
+            for (const v of chosen) { arr[v[0]] = 'V'; arr[v[1]] = 'V'; }
+            arr[h[0]] = 'H'; arr[h[1]] = 'H';
+            for (const i of rem) arr[i] = (i === rem[a] || i === rem[b]) ? '.' : 'S';
+            out.add(arr.join(''));
+          }
+        }
+        return;
+      }
+      for (let i = start; i < vPairs.length; i++) {
+        const v = vPairs[i];
+        if (used.has(v[0]) || used.has(v[1])) continue;
+        used.add(v[0]); used.add(v[1]); chosen.push(v);
+        recV(i + 1, chosen, used);
+        chosen.pop(); used.delete(v[0]); used.delete(v[1]);
+      }
+    }
+    recV(0, [], new Set());
+    return Array.from(out);
+  }
+
+  function neighborsOf(s) {
+    const out = [];
+    const ps = piecesFromState(s);
+    for (const p of ps) {
+      for (const [dr, dc] of DIRS) {
+        const nr = p.r + dr, nc = p.c + dc;
+        if (nr < 0 || nc < 0 || nr + p.h > HGT || nc + p.w > W) continue;
+        let ok = true;
+        for (let a = 0; a < p.h && ok; a++) for (let b = 0; b < p.w; b++) {
+          const rr = nr + a, cc = nc + b;
+          const ch = s[rr * W + cc];
+          if (ch !== '.' && !(rr >= p.r && rr < p.r + p.h && cc >= p.c && cc < p.c + p.w)) { ok = false; break; }
+        }
+        if (!ok) continue;
+        const arr = s.split('');
+        for (let a = 0; a < p.h; a++) for (let b = 0; b < p.w; b++) arr[(p.r + a) * W + p.c + b] = '.';
+        for (let a = 0; a < p.h; a++) for (let b = 0; b < p.w; b++) arr[(nr + a) * W + nc + b] = p.ch;
+        out.push(arr.join(''));
+      }
+    }
+    return out;
+  }
+
+  let bucketCache = null;
+
+  function buildBuckets() {
+    if (bucketCache) return bucketCache;
+    // 多源 BFS：从全部胜利态同时出发，距离 = 到达任意胜利态的最少单格步数
+    const seen = new Set();
+    let frontier = [];
+    for (const g of goalStates()) { seen.add(g); frontier.push(g); }
+    const buckets = [frontier.slice()];
+    let d = 0;
+    while (frontier.length) {
+      const next = [];
+      for (const s of frontier) {
+        for (const ns of neighborsOf(s)) {
+          if (seen.has(ns)) continue;
+          seen.add(ns);
+          next.push(ns);
+        }
+      }
+      if (!next.length) break;
+      d++;
+      buckets[d] = next;
+      frontier = next;
+    }
+    bucketCache = { buckets, maxDist: d };
+    return bucketCache;
+  }
+
+  // 在难度的最少步数区间内随机抽一个布局：rows 为 5 行 4 列字符串，optimal 为最少单格移动步数
+  function generateLayout(level, rng) {
+    const rnd = rng || Math.random;
+    const { buckets, maxDist } = buildBuckets();
+    const lv = level || {};
+    let lo = Math.max(1, lv.minOptimal || 1);
+    let hi = Math.min(maxDist, lv.maxOptimal || maxDist);
+    if (lo > hi) lo = hi;
+    let d = lo + Math.floor(rnd() * (hi - lo + 1));
+    if (!buckets[d]) {
+      let found = -1;
+      for (let k = d + 1; k <= hi; k++) if (buckets[k]) { found = k; break; }
+      if (found < 0) for (let k = d - 1; k >= lo; k--) if (buckets[k]) { found = k; break; }
+      if (found < 0) for (let k = hi; k >= 1; k--) if (buckets[k]) { found = k; break; }
+      d = found;
+    }
+    const bucket = buckets[d];
+    const s = bucket[Math.floor(rnd() * bucket.length)];
+    return {
+      rows: [s.slice(0, 4), s.slice(4, 8), s.slice(8, 12), s.slice(12, 16), s.slice(16, 20)],
+      optimal: d,
+      name: '随机布局'
+    };
+  }
+
   Hub.registerGame({
     id: 'klotski',
     name: '华容道',
     en: 'KLOTSKI',
     color: 'var(--c-klotski)',
-    desc: '移动方块给曹操让路，把 2×2 的曹操挪到棋盘最下方正中。四档经典布局，最少步数从 24 步到 116 步（按单格移动计步）。',
+    desc: '移动方块给曹操让路，把 2×2 的曹操挪到棋盘最下方正中。每局由算法从全状态 BFS 中按难度步数区间随机抽取一个保证可解的布局，并给出真实最少步数；也可以随时点「新布局」换一局。',
     levels: LEVELS,
     rules: [
       '棋盘 4 列 5 行，红色 2×2 方块是曹操；目标是把曹操移到最下方正中（第 4、5 行的中间两列）。',
       '点击一个方块选中它；再点空格、按方向键 / WASD，或在棋盘上朝该方向滑动，方块就会移动一格。',
       '方块只能移到空位，不能跨越或重叠：竖将占 1×2 格，横将占 2×1 格，卒只占一格。',
+      '每一局都由算法从「已解局面」的 BFS 距离表中按难度区间抽取，保证可解；「🎲 新布局」换一个同难度的随机布局。',
       '「提示」会用 BFS 求出当前局面的最优走法并高亮方块与方向；「撤销」回退一步；「重来」恢复当前布局。',
       '用越少的步数、越短的时间把曹操送到出口，成绩越好。'
     ],
     icon: '<svg viewBox="0 0 24 24"><rect x="8.5" y="2" width="7" height="7" rx="1.4"/><rect x="2" y="2" width="4.5" height="8.5" rx="1.2"/><rect x="17.5" y="2" width="4.5" height="8.5" rx="1.2"/><rect x="8.5" y="10.5" width="7" height="3.6" rx="1.2"/><rect x="2" y="12.5" width="4.5" height="8" rx="1.2"/><rect x="8.5" y="15.5" width="3.4" height="6.5" rx="1.2"/><rect x="13.6" y="15.5" width="3.4" height="6.5" rx="1.2"/><rect x="17.5" y="12.5" width="4.5" height="8" rx="1.2"/></svg>',
-    algo: { parseLayout, encode, canMove, isGoal, solve: solveRows },
+    algo: { parseLayout, encode, canMove, isGoal, solve: solveRows, generateLayout, buildBuckets },
 
     init: function (stage, levelId, ctx) {
       const level = LEVELS.find(l => l.id === levelId) || LEVELS[0];
@@ -167,7 +300,8 @@
       const wrap = H.el('div', 'klotski-wrap');
       const board = H.el('div', 'board-klotski');
       const caption = H.el('div', 'klotski-caption');
-      caption.textContent = '布局 · ' + level.name + ' · 最少 ' + level.optimal + ' 步';
+      let current = generateLayout(level);
+      caption.textContent = '布局 · ' + current.name + ' · 最少 ' + current.optimal + ' 步';
       wrap.appendChild(board);
       wrap.appendChild(caption);
       stage.board.innerHTML = '';
@@ -253,7 +387,7 @@
       function refreshStats() {
         ctx.setStat('time', H.fmtTime(timer.get()));
         ctx.setStat('moves', String(moves));
-        ctx.setStat('optimal', String(level.optimal));
+        ctx.setStat('optimal', String(current.optimal));
       }
 
       function clearHint() { hint = null; }
@@ -347,21 +481,24 @@
         render();
         const stats = { time: timer.get(), moves };
         const best = H.store.recordWin('klotski', level.id, stats);
-        ctx.onWin({ stats, best, title: '曹操脱险！', desc: `「${level.name}」布局完成，共 ${moves} 步。` });
+        ctx.onWin({ stats, best, title: '曹操脱险！', desc: `${current.name}（${level.label}）布局完成，共 ${moves} 步，最少 ${current.optimal} 步。` });
       }
 
       function resetBoard(tip) {
         if (shakeTimer) { clearTimeout(shakeTimer); shakeTimer = null; }
         timer.stop();
         timer.reset();
-        blocks = parseLayout(level.rows);
+        blocks = parseLayout(current.rows);
         els.forEach(el => el.remove());
         selected = -1; history = []; moves = 0; won = false; hint = null;
+        caption.textContent = '布局 · ' + current.name + ' · 最少 ' + current.optimal + ' 步';
+        board.dataset.layout = current.rows.join('/');
+        board.dataset.optimal = String(current.optimal);
         buildBlocks();
         refreshStats();
         render();
         timer.start();
-        if (tip) H.toast('已恢复当前布局');
+        if (tip) H.toast(tip);
       }
 
       /* ---- 键盘：方向键 / WASD 移动选中的方块 ---- */
@@ -412,10 +549,14 @@
       };
       mk('↶ 撤销', undo);
       mk('💡 提示', showHint, 'primary');
-      mk('🔄 重来', () => resetBoard(true));
+      mk('🔄 重来', () => resetBoard('已恢复当前布局'));
+      mk('🎲 新布局', () => {
+        current = generateLayout(level);
+        resetBoard('已生成新的随机布局');
+      });
       stage.actions.appendChild(actions);
 
-      resetBoard(false);
+      resetBoard(null);
       return {
         destroy() {
           timer.stop();

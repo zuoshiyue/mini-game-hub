@@ -739,6 +739,8 @@ html[data-theme="light"] .icon-moon { display: none; }
 .tg-tray { fill: var(--surface-3); opacity: .55; stroke: var(--line); stroke-width: 1.2; }
 .tg-target { fill: color-mix(in srgb, var(--game-color, var(--accent)) 12%, var(--surface)); stroke: color-mix(in srgb, var(--game-color, var(--accent)) 60%, transparent); stroke-width: 2.6; stroke-dasharray: 9 7; stroke-linejoin: round; transition: fill .3s var(--ease), stroke .3s var(--ease); pointer-events: none; }
 .tg-target.done { fill: color-mix(in srgb, var(--game-color, var(--accent)) 22%, var(--surface)); stroke: var(--game-color, var(--accent)); stroke-dasharray: none; }
+.tg-target.gen { stroke: none; stroke-dasharray: none; fill: color-mix(in srgb, var(--game-color, var(--accent)) 20%, var(--surface)); }
+.tg-target.gen.done { fill: color-mix(in srgb, var(--game-color, var(--accent)) 30%, var(--surface)); }
 .tg-ghost { fill: color-mix(in srgb, var(--game-color, var(--accent)) 32%, transparent); stroke: var(--game-color, var(--accent)); stroke-width: 3.2; stroke-dasharray: 7 5; opacity: 0; pointer-events: none; transition: opacity .2s var(--ease); }
 .tg-ghost.show { opacity: 1; animation: hintPulse 1.2s ease-in-out infinite; }
 .tg-piece { cursor: grab; }

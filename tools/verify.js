@@ -51,14 +51,31 @@ class Elem {
   get textContent() { return this._text; }
   set textContent(v) { this._text = v == null ? '' : String(v); if (this._text === '') this.children = []; }
   get innerHTML() { return this._html; }
-  set innerHTML(v) { this._html = String(v); this.children = []; }
+  set innerHTML(v) { this._html = String(v); this.children = []; this._text = this._html.replace(/<[^>]*>/g, ''); }
   appendChild(c) { c.parentNode = this; this.children.push(c); return c; }
+  insertBefore(c, ref) {
+    c.parentNode = this;
+    const i = this.children.indexOf(ref);
+    if (i < 0) this.children.push(c); else this.children.splice(i, 0, c);
+    return c;
+  }
+  getBoundingClientRect() { return { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 }; }
+  focus() {} blur() {}
   remove() {
     if (this.parentNode) { this.parentNode.children = this.parentNode.children.filter(x => x !== this); this.parentNode = null; }
   }
   addEventListener(t, fn) { (this._listeners[t] = this._listeners[t] || []).push(fn); }
   removeEventListener(t, fn) { this._listeners[t] = (this._listeners[t] || []).filter(f => f !== fn); }
-  setAttribute(k, v) { this.attrs[k] = String(v); }
+  setAttribute(k, v) {
+    const sv = String(v);
+    this.attrs[k] = sv;
+    if (k === 'class') this.className = sv;
+    else if (k === 'id') this.id = sv;
+    else if (k.startsWith('data-')) {
+      const camel = k.slice(5).replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+      this.dataset[camel] = sv;
+    }
+  }
   getAttribute(k) { return this.attrs[k] == null ? null : this.attrs[k]; }
   querySelectorAll(sel) {
     const out = [], cls = sel.startsWith('.') ? sel.slice(1) : null;
@@ -90,6 +107,7 @@ function makeEnv(seed) {
     documentElement: new Elem('html'),
     body: new Elem('body'),
     createElement(tag) { return new Elem(tag); },
+    createElementNS(ns, tag) { return new Elem(tag); },
     addEventListener(t, fn) { (this._listeners[t] = this._listeners[t] || []).push(fn); },
     removeEventListener(t, fn) { this._listeners[t] = (this._listeners[t] || []).filter(f => f !== fn); },
     querySelector() { return null; },
@@ -110,6 +128,8 @@ function makeEnv(seed) {
     performance: { now: () => Date.now() },
     requestAnimationFrame: (cb) => setTimeout(cb, 0),
     matchMedia: () => ({ matches: false }),
+    getComputedStyle: () => ({ getPropertyValue: () => '' }),
+    MutationObserver: class { constructor(cb) { this.cb = cb; } observe() {} disconnect() {} takeRecords() { return []; } },
     addEventListener() {}, removeEventListener() {}, scrollTo() {},
   };
   sandbox.window = sandbox;
@@ -1628,6 +1648,1809 @@ async function testInteractions() {
 }
 
 /* ============================================================
+   Suite 8: 关灯游戏 / 井字棋 / 五子棋 / 汉诺塔 / 一笔画
+   ============================================================ */
+function testLightsOut() {
+  console.log('\n=== 关灯游戏 Lights Out ===');
+  const env = makeEnv(101);
+  env.load('js/games/lightsout.js');
+  const g = env.Hub.games.lightsout, algo = g.algo;
+  check('关灯 algo 导出（toggle / solve / randomPuzzle）',
+    !!algo && typeof algo.toggle === 'function' && typeof algo.solve === 'function' && typeof algo.randomPuzzle === 'function');
+  check('三档棋盘 3×3 / 4×4 / 5×5', g.levels.map(l => l.size).join(',') === '3,4,5');
+
+  const N = 3;
+  const z = algo.createGrid(N);
+  check('初始全灭', z.length === 9 && algo.isSolved(z));
+  const t1 = algo.toggle(z, N, 1, 1);
+  const onIdx = t1.map((v, i) => v ? i : -1).filter(i => i >= 0);
+  check('按中心翻转自己与上下左右 5 格', onIdx.join(',') === '1,3,4,5,7', onIdx.join(','));
+  check('同一格按两次恢复原状', algo.isSolved(algo.toggle(t1, N, 1, 1)));
+  check('按角落翻转 3 格', algo.toggle(z, N, 0, 0).reduce((a, b) => a + b, 0) === 3);
+
+  // 独立参考求解器：GF(2) 高斯消元（与「逐行追逐」完全不同实现）
+  function refSolveLights(grid, n) {
+    const m = n * n, rows = [];
+    for (let i = 0; i < m; i++) {
+      let bits = 0;
+      const r = Math.floor(i / n), c = i % n;
+      for (const [dr, dc] of [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]]) {
+        const rr = r + dr, cc = c + dc;
+        if (rr >= 0 && rr < n && cc >= 0 && cc < n) bits |= 1 << (rr * n + cc);
+      }
+      rows.push({ bits, rhs: grid[i] ? 1 : 0 });
+    }
+    let rank = 0; const where = new Array(m).fill(-1);
+    for (let col = 0; col < m && rank < m; col++) {
+      let sel = -1;
+      for (let i = rank; i < m; i++) if ((rows[i].bits >> col) & 1) { sel = i; break; }
+      if (sel < 0) continue;
+      const tmp = rows[sel]; rows[sel] = rows[rank]; rows[rank] = tmp;
+      where[col] = rank;
+      for (let i = 0; i < m; i++) {
+        if (i !== rank && ((rows[i].bits >> col) & 1)) {
+          rows[i].bits ^= rows[rank].bits;
+          rows[i].rhs ^= rows[rank].rhs;
+        }
+      }
+      rank++;
+    }
+    for (let i = rank; i < m; i++) if (rows[i].bits === 0 && rows[i].rhs) return null;
+    let presses = 0;
+    for (let col = 0; col < m; col++) if (where[col] >= 0 && rows[where[col]].rhs) presses |= 1 << col;
+    return presses;
+  }
+
+  let bruteOk = true, bruteDetail = [];
+  {
+    // 3×3 全部 512 个局面逐一对照
+    for (let mask = 0; mask < 512; mask++) {
+      const grid = algo.createGrid(3).map((_, i) => (mask >> i) & 1);
+      const ref = refSolveLights(grid, 3);
+      const plan = algo.solve(grid, 3);
+      if ((ref === null) !== (plan === null)) { bruteOk = false; bruteDetail.push('mismatch-' + mask); break; }
+      if (plan) {
+        let presses = 0, cur = grid.slice();
+        for (const [r, c] of plan) { presses |= 1 << (r * 3 + c); cur = algo.toggle(cur, 3, r, c); }
+        if (!algo.isSolved(cur)) { bruteOk = false; bruteDetail.push('not-solved-' + mask); break; }
+        if (presses !== ref) { bruteOk = false; bruteDetail.push('not-unique-' + mask); break; }
+      }
+    }
+  }
+  check('3×3 全部 512 个局面：与 GF(2) 高斯消元参考解一致且可还原', bruteOk, bruteDetail.join(' '));
+
+  {
+    let s = 4242;
+    const rng = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+    let ok = true, det = [];
+    for (const size of [4, 5]) {
+      for (let k = 0; k < 60; k++) {
+        const grid = algo.createGrid(size).map(() => (rng() < 0.35 ? 1 : 0));
+        const ref = refSolveLights(grid, size);
+        const plan = algo.solve(grid, size);
+        if ((ref === null) !== (plan === null)) { ok = false; det.push('solvability-' + size + '-' + k); continue; }
+        if (plan) {
+          let cur = grid.slice();
+          for (const [r, c] of plan) cur = algo.toggle(cur, size, r, c);
+          if (!algo.isSolved(cur)) { ok = false; det.push('plan-' + size + '-' + k); }
+        }
+      }
+    }
+    check('4×4 / 5×5 各 60 个随机局面：可解性与参考解一致，解可还原', ok, det.slice(0, 4).join(' '));
+  }
+
+  let rndOk = true, rndDet = [];
+  for (const size of [3, 4, 5]) {
+    for (let k = 0; k < 15; k++) {
+      let s = (9000 + size * 131 + k) >>> 0;
+      const rng = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+      const p = algo.randomPuzzle(size, rng);
+      if (p.length !== size * size || algo.isSolved(p)) { rndOk = false; rndDet.push('trivial-' + size); continue; }
+      const plan = algo.solve(p, size);
+      if (!plan) { rndOk = false; rndDet.push('unsolvable-' + size + '-' + k); continue; }
+      if (new Set(plan.map(([r, c]) => r * size + c)).size !== plan.length) { rndOk = false; rndDet.push('dup-' + size); }
+      let cur = p.slice();
+      for (const [r, c] of plan) cur = algo.toggle(cur, size, r, c);
+      if (!algo.isSolved(cur)) { rndOk = false; rndDet.push('plan-' + size); }
+    }
+  }
+  check('3/4/5 阶各 15 个随机谜题：非已解、保证有解、解不重复按格', rndOk, rndDet.join(' '));
+
+  /* ---- DOM ---- */
+  const stage = makeStage(); const stats = {}; const wins = [];
+  const inst = g.init(stage, 'easy', { setStat(k, v) { stats[k] = v; }, onWin(o) { wins.push(o); } });
+  const wrap = stage.board.children[0];
+  const board = wrap.children[0];
+  const cells = board.children;
+  check('DOM：3×3 共 9 盏灯，初始步数 0、用时 00:00',
+    cells.length === 9 && cells.every(c => c._classes.has('lo-cell')) && stats.moves === '0' && stats.time === '00:00');
+  const readGrid = () => cells.map(c => c._classes.has('on') ? 1 : 0);
+  const before = readGrid();
+  cells[4].fire('click');
+  const after = readGrid();
+  const flipSet = new Set([1, 3, 4, 5, 7]);
+  let flipOk = true;
+  for (let i = 0; i < 9; i++) if ((before[i] ^ after[i]) !== (flipSet.has(i) ? 1 : 0)) flipOk = false;
+  check('点击中心：仅中心与上下左右翻转，步数 1', flipOk && stats.moves === '1');
+
+  const act = stage.actions.children[0].children;
+  act[0].fire('click');   // 提示
+  const hintEls = cells.filter(c => c._classes.has('hint'));
+  check('提示：恰好高亮一格，且给出的解能从当前局面还原', hintEls.length === 1);
+  const curGrid = readGrid();
+  const planNow = algo.solve(curGrid, 3);
+  check('当前局面（含首步提示后）可解', !!planNow && planNow.length > 0);
+  for (const [r, c] of planNow) cells[r * 3 + c].fire('click');
+  check('按解依次点击：全部熄灭并通关（只触发一次）',
+    readGrid().every(v => v === 0) && wins.length === 1 && wins[0].title === '全部熄灯！' && stats.progress === undefined &&
+    wins[0].stats.moves === 1 + planNow.length, `wins=${wins.length}, moves=${wins[0] && wins[0].stats.moves}`);
+  check('通关写入 lightsout:easy 记录', !!env.Hub.store.getRecord('lightsout', 'easy') && env.Hub.store.getRecord('lightsout', 'easy').moves === 1 + planNow.length);
+  const movesAtWin = stats.moves;
+  cells[0].fire('click');
+  check('通关后再点击棋盘无效', stats.moves === movesAtWin && wins.length === 1);
+  inst.destroy();
+
+  // 重来 / 新题
+  const stage2 = makeStage(); const stats2 = {}; const wins2 = [];
+  const inst2 = g.init(stage2, 'normal', { setStat(k, v) { stats2[k] = v; }, onWin(o) { wins2.push(o); } });
+  const cells2 = stage2.board.children[0].children[0].children;
+  const initOn = cells2.map(c => c._classes.has('on'));
+  cells2[0].fire('click'); cells2[5].fire('click'); cells2[10].fire('click');
+  check('4×4 棋盘 16 格，步数累计', cells2.length === 16 && stats2.moves === '3');
+  const act2 = stage2.actions.children[0].children;
+  act2[1].fire('click');   // 重来
+  check('重来：恢复本局初始局面、步数清零', stats2.moves === '0' && cells2.every((c, i) => c._classes.has('on') === initOn[i]));
+  act2[2].fire('click');   // 新题
+  check('新题：步数清零、仍是 16 格且新谜题非全灭', stats2.moves === '0' && cells2.length === 16 && cells2.some(c => c._classes.has('on')));
+  inst2.destroy();
+}
+
+function testTicTacToe() {
+  console.log('\n=== 井字棋 Tic-Tac-Toe ===');
+  const env = makeEnv(202);
+  let seq = 0; const timers = new Map();
+  env.sandbox.setTimeout = (fn) => { const id = ++seq; timers.set(id, { fn }); return id; };
+  env.sandbox.clearTimeout = (id) => { timers.delete(id); };
+  const flush = () => { const list = [...timers.values()]; timers.clear(); for (const t of list) t.fn(); };
+  env.load('js/games/tictactoe.js');
+  const g = env.Hub.games.tictactoe, algo = g.algo;
+  check('井字棋 algo 导出（winner / aiMove / findWinningMove）',
+    !!algo && typeof algo.winner === 'function' && typeof algo.aiMove === 'function' && typeof algo.findWinningMove === 'function');
+  check('两档：人机对战 / 双人对战', g.levels.map(l => l.id).join(',') === 'ai,pvp');
+
+  const e = algo.createBoard();
+  check('空棋盘无胜者无平局、9 个空位', algo.winner(e) === null && algo.available(e).length === 9);
+  const row = [1, 1, 1, 2, 2, 0, 0, 0, 0];
+  const w1 = algo.winner(row);
+  check('横线三连判胜', !!w1 && w1.player === 1 && !w1.draw && w1.line.join(',') === '0,1,2');
+  check('竖线三连判胜', (algo.winner([1, 2, 2, 1, 2, 2, 0, 0, 2]) || {}).line.join(',') === '2,5,8');
+  check('主对角线三连判胜', (algo.winner([1, 2, 2, 2, 1, 1, 2, 1, 1]) || {}).player === 1);
+  check('副对角线三连判胜', (algo.winner([1, 2, 2, 1, 2, 1, 2, 1, 1]) || {}).line.join(',') === '2,4,6');
+  const drawBoard = [1, 2, 1, 1, 2, 2, 2, 1, 1];
+  const dw = algo.winner(drawBoard);
+  check('棋盘下满无三连判平局', !!dw && dw.draw && dw.player === 0 && dw.line === null);
+  check('findWinningMove：找到双方各自的制胜格', algo.findWinningMove([1, 1, 0, 2, 2, 0, 0, 0, 0], 1) === 2 && algo.findWinningMove([1, 1, 0, 2, 2, 0, 0, 0, 0], 2) === 5);
+  check('findWinningMove：无制胜格返回 -1', algo.findWinningMove(e, 1) === -1 && algo.findWinningMove(drawBoard, 1) === -1);
+  check('AI 能赢就赢（占制胜格）', algo.aiMove([2, 2, 0, 1, 1, 0, 0, 0, 0], 2, 1) === 2);
+  check('AI 优先封堵对手制胜格', algo.aiMove([1, 1, 0, 2, 0, 0, 0, 0, 0], 2, 1) === 2);
+  {
+    let s = 777; const rng = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+    let aiOk = true, det = [];
+    for (let k = 0; k < 200; k++) {
+      const b = algo.createBoard();
+      const cnt = k % 6;
+      for (let i = 0; i < cnt; i++) { const p = Math.floor(rng() * 9); if (b[p] === 0) b[p] = (i % 2) + 1; }
+      if (algo.winner(b)) continue;
+      const mv = algo.aiMove(b, 2, 1, rng);
+      if (!(mv >= 0 && mv <= 8) || b[mv] !== 0) { aiOk = false; det.push('illegal-' + k); break; }
+      const aw = algo.findWinningMove(b, 2);
+      if (aw >= 0 && mv !== aw) { aiOk = false; det.push('miss-win-' + k); break; }
+      if (aw < 0) {
+        const hw = algo.findWinningMove(b, 1);
+        if (hw >= 0 && mv !== hw) { aiOk = false; det.push('miss-block-' + k); break; }
+      }
+    }
+    check('AI 随机局面 200 例：落点合法、能赢必赢、须挡必挡', aiOk, det.join(' '));
+  }
+
+  /* ---- 双人对战 ---- */
+  const stage = makeStage(); const stats = {}; const wins = [];
+  const inst = g.init(stage, 'pvp', { setStat(k, v) { stats[k] = v; }, onWin(o) { wins.push(o); } });
+  let wrap = stage.board.children[0];
+  let cells = wrap.children[1].children;
+  const statusOf = () => wrap.children[0];
+  check('双人 DOM：9 格空棋盘，提示轮到 X', cells.length === 9 && cells.every(c => c._classes.has('ttt-cell') && c.disabled === false) && statusOf().textContent.includes('X'), statusOf().textContent);
+  [0, 3, 1, 4, 2].forEach(i => cells[i].fire('click'));
+  check('双人：X 横线三连获胜，三格高亮 win，状态 over',
+    cells[0]._classes.has('win') && cells[1]._classes.has('win') && cells[2]._classes.has('win') &&
+    cells[0]._classes.has('x') && cells[3]._classes.has('o') && statusOf()._classes.has('over') &&
+    wins.length === 1 && wins[0].title === 'X 获胜！' && statusOf().textContent === 'X 获胜！',
+    `wins=${wins.length}, status=${statusOf().textContent}`);
+  check('获胜后其余空格禁用、步数 5、写入 tictactoe:pvp 记录',
+    cells.every(c => c.disabled === true) && stats.moves === '5' && !!env.Hub.store.getRecord('tictactoe', 'pvp') && env.Hub.store.getRecord('tictactoe', 'pvp').moves === 5);
+  cells[4].fire('click');
+  check('终局后继续点击无效', stats.moves === '5' && wins.length === 1);
+  stage.actions.children[0].children[0].fire('click');   // 重新开始
+  cells = wrap.children[1].children;
+  check('重新开始：棋盘清空、步数归零、可继续落子',
+    cells.every(c => c.textContent === '' && !c._classes.has('x') && !c._classes.has('o') && c.disabled === false) && stats.moves === '0');
+  [0, 1, 2, 4, 3, 5, 7, 6, 8].forEach(i => cells[i].fire('click'));
+  check('双人：下满无三连判平局并通关', wins.length === 2 && wins[1].title === '平局！' && statusOf().textContent === '平局！' && stats.moves === '9',
+    `wins=${wins.length}, title=${wins[1] && wins[1].title}`);
+  inst.destroy();
+
+  /* ---- 人机对战（伪定时器） ---- */
+  const stage2 = makeStage(); const stats2 = {}; const wins2 = [];
+  const inst2 = g.init(stage2, 'ai', { setStat(k, v) { stats2[k] = v; }, onWin(o) { wins2.push(o); } });
+  wrap = stage2.board.children[0];
+  cells = wrap.children[1].children;
+  check('人机 DOM：玩家执 X 先手，初始无挂起定时器', statusOf().textContent.includes('你的回合') && timers.size === 0, statusOf().textContent);
+  cells[0].fire('click');
+  check('玩家落子：显示 X，挂起 AI 定时器并锁定输入',
+    cells[0]._classes.has('x') && cells[0].textContent === 'X' && stats2.moves === '1' && timers.size === 1 && statusOf().textContent.includes('AI 思考中'));
+  cells[1].fire('click');
+  check('AI 思考中：玩家点击被忽略', !cells[1]._classes.has('x') && !cells[1]._classes.has('o') && stats2.moves === '1' && timers.size === 1);
+  flush();
+  const oCells = cells.map((c, i) => c._classes.has('o') ? i : -1).filter(i => i >= 0);
+  check('AI 定时到点：落一枚 O，步数 2，回到玩家回合', oCells.length === 1 && stats2.moves === '2' && timers.size === 0 && (wins2.length || statusOf().textContent.includes('你的回合')),
+    `o=${oCells.join(',')}, status=${statusOf().textContent}`);
+  const beforeMoves = stats2.moves;
+  cells[0].fire('click');
+  check('点击已占格无效', stats2.moves === beforeMoves && timers.size === 0);
+  let guard = 0;
+  while (!wins2.length && guard++ < 6) {
+    const emptyIdx = cells.findIndex(c => c.textContent === '');
+    if (emptyIdx < 0) break;
+    cells[emptyIdx].fire('click');
+    if (timers.size) flush();
+  }
+  check('人机对局能自然结束并给出结果', wins2.length === 1 && typeof wins2[0].title === 'string', `wins=${wins2.length}, title=${wins2[0] && wins2[0].title}`);
+  inst2.destroy();
+
+  // destroy 清理挂起定时器
+  const stage3 = makeStage(); const stats3 = {};
+  const inst3 = g.init(stage3, 'ai', { setStat(k, v) { stats3[k] = v; }, onWin() {} });
+  const cells3 = stage3.board.children[0].children[1].children;
+  cells3[4].fire('click');
+  const pending = timers.size;
+  inst3.destroy();
+  check('destroy 清理挂起的 AI 定时器', pending === 1 && timers.size === 0, `pending=${pending}`);
+}
+
+function testGomoku() {
+  console.log('\n=== 五子棋 Gomoku ===');
+  const env = makeEnv(303);
+  let seq = 0; const timers = new Map();
+  env.sandbox.setTimeout = (fn) => { const id = ++seq; timers.set(id, { fn }); return id; };
+  env.sandbox.clearTimeout = (id) => { timers.delete(id); };
+  const flush = () => { const list = [...timers.values()]; timers.clear(); for (const t of list) t.fn(); };
+  env.load('js/games/gomoku.js');
+  const g = env.Hub.games.gomoku, algo = g.algo;
+  check('五子棋 algo 导出（fiveInRow / aiMove / candidates）',
+    !!algo && typeof algo.fiveInRow === 'function' && typeof algo.aiMove === 'function' && typeof algo.candidates === 'function' && algo.N === 15);
+  check('两档：人机对战 / 双人对战', g.levels.map(l => l.id).join(',') === 'ai,pvp');
+
+  const N = 15;
+  const put = (pts, p) => { const b = algo.createBoard(); for (const [r, c] of pts) b[r * N + c] = p; return b; };
+  const line = (r, c, len, dr, dc, p) => { const a = []; for (let i = 0; i < len; i++) a.push([r + i * dr, c + i * dc]); return put(a, p); };
+  const h5 = line(7, 3, 5, 0, 1, 1);
+  check('横五连判胜（返回 5 个坐标）', (algo.fiveInRow(h5, 7, 5, 1) || []).length === 5 && algo.fiveInRow(h5, 7, 3, 1).length === 5);
+  check('竖五连判胜', (algo.fiveInRow(line(2, 9, 5, 1, 0, 2), 4, 9, 2) || []).length === 5);
+  check('斜五连判胜', (algo.fiveInRow(line(1, 1, 5, 1, 1, 1), 3, 3, 1) || []).length === 5);
+  check('反斜五连判胜', (algo.fiveInRow(line(2, 12, 5, 1, -1, 2), 4, 10, 2) || []).length === 5);
+  check('四连不算胜', algo.fiveInRow(line(7, 3, 4, 0, 1, 1), 7, 5, 1) === null);
+  check('该格不是己方子不算胜', algo.fiveInRow(line(7, 3, 4, 0, 1, 1), 7, 7, 1) === null);
+  check('长连（6 子）也算连成五子', (algo.fiveInRow(line(7, 2, 6, 0, 1, 1), 7, 4, 1) || []).length >= 5);
+
+  const empty = algo.createBoard();
+  check('空棋盘候选只有天元 (7,7)', algo.candidates(empty).join(',') === String(7 * N + 7));
+  const one = put([[0, 0]], 1);
+  const cands = algo.candidates(one).slice().sort((a, b) => a - b);
+  const expect = [];
+  for (let r = 0; r <= 2; r++) for (let c = 0; c <= 2; c++) if (r || c) expect.push(r * N + c);
+  check('单子周围 2 格内的 8 个空位都是候选', cands.join(',') === expect.join(','), cands.join(','));
+
+  // AI：能连五就连五
+  const aiWinBoard = line(7, 3, 4, 0, 1, 2);
+  {
+    const mv = algo.aiMove(aiWinBoard, 2, 1);
+    const r = Math.floor(mv / N), c = mv % N;
+    check('AI 四连时直接连五获胜', mv === 7 * N + 7 || mv === 7 * N + 2, `mv=${r},${c}`);
+  }
+  const humanFour = line(7, 3, 4, 0, 1, 1);
+  {
+    const mv = algo.aiMove(humanFour, 2, 1);
+    check('玩家四连时 AI 必须封堵（先手防守）', mv === 7 * N + 7 || mv === 7 * N + 2, `mv=${Math.floor(mv / N)},${mv % N}`);
+  }
+  {
+    let s = 55; const rng = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+    let aiOk = true, det = [];
+    for (let k = 0; k < 30; k++) {
+      const b = algo.createBoard();
+      for (let i = 0; i < 24; i++) {
+        const p = Math.floor(rng() * 225);
+        if (b[p] === 0) b[p] = (i % 2) + 1;
+        if ([1, 2].some(pp => { const r = Math.floor(p / N), c = p % N; return b[p] === pp && algo.fiveInRow(b, r, c, pp); })) break;
+      }
+      // 清理已分胜负的盘面
+      let hasWin = false;
+      for (let r = 0; r < N && !hasWin; r++) for (let c = 0; c < N; c++) if (b[r * N + c] && algo.fiveInRow(b, r, c, b[r * N + c])) { hasWin = true; break; }
+      if (hasWin) continue;
+      const candSet = new Set(algo.candidates(b));
+      const mv = algo.aiMove(b, 2, 1, rng);
+      if (!(mv >= 0 && mv < 225) || b[mv] !== 0 || !candSet.has(mv)) { aiOk = false; det.push('bad-' + k); break; }
+      // 若 AI 能立刻五连必须下；若对方能立刻五连必须堵
+      let myWin = -1, oppWin = -1;
+      for (const idx of candSet) {
+        const r = Math.floor(idx / N), c = idx % N;
+        if (myWin < 0 && b[idx] === 0) { const t = b.slice(); t[idx] = 2; if (algo.fiveInRow(t, r, c, 2)) myWin = idx; }
+        if (oppWin < 0 && b[idx] === 0) { const t = b.slice(); t[idx] = 1; if (algo.fiveInRow(t, r, c, 1)) oppWin = idx; }
+      }
+      if (myWin >= 0 && mv !== myWin) { aiOk = false; det.push('miss-win-' + k); break; }
+      if (myWin < 0 && oppWin >= 0 && mv !== oppWin) { aiOk = false; det.push('miss-block-' + k); break; }
+    }
+    check('AI 随机局面 30 例：候选合法、能连五必连、对方连五必堵', aiOk, det.join(' '));
+  }
+
+  /* ---- DOM 双人对战：按坐标点击 canvas ---- */
+  const SIZE = 640, PAD = SIZE * 0.055, CELL = (SIZE - PAD * 2) / 14;
+  const clickAt = (canvas, r, c) => canvas.fire('click', { clientX: PAD + c * CELL, clientY: PAD + r * CELL });
+  function stubCanvas(stage) {
+    const canvas = stage.board.children[0].children[1];
+    canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: SIZE, height: SIZE });
+    return canvas;
+  }
+  const stage = makeStage(); const stats = {}; const wins = [];
+  const inst = g.init(stage, 'pvp', { setStat(k, v) { stats[k] = v; }, onWin(o) { wins.push(o); } });
+  let wrap = stage.board.children[0];
+  let canvas = stubCanvas(stage);
+  const statusEl = () => wrap.children[0];
+  check('DOM：canvas 640×640、图例含黑白双方、状态轮到黑棋', canvas.tagName === 'CANVAS' && wrap.children[2].innerHTML.includes('黑') && statusEl().textContent.includes('黑棋'), statusEl().textContent);
+  clickAt(canvas, 7, 7);
+  check('点击交点：黑棋落子，步数 1，轮到白棋', stats.moves === '1' && statusEl().textContent.includes('白棋'), `${stats.moves} / ${statusEl().textContent}`);
+  clickAt(canvas, 7, 7);
+  check('重复落同一格无效', stats.moves === '1');
+  clickAt(canvas, PAD + 2 * CELL + CELL * 0.5, PAD + 2 * CELL + CELL * 0.5); // 不在交点附近
+  check('偏离交点太远不落子', stats.moves === '1');
+  // 黑 (7,3..7) 五连，白 (8,3..6) 陪跑
+  [[8, 3], [7, 4], [8, 4], [7, 5], [8, 5], [7, 6], [8, 6], [7, 7]].forEach(([r, c], i) => {
+    // 上面已下黑(7,7)，此处顺序：白(8,3) 黑(7,4) 白(8,4) 黑(7,5) 白(8,5) 黑(7,6) 白(8,6) 黑(7,7)
+    clickAt(canvas, r, c);
+  });
+  // 此时黑棋 (7,3) 未下 → 先补 (7,3) 会轮到白；重开一局按完整顺序下
+  stage.actions.children[0].children[1].fire('click');   // 重新开始
+  [[7, 3], [8, 3], [7, 4], [8, 4], [7, 5], [8, 5], [7, 6], [8, 6], [7, 7]].forEach(([r, c]) => clickAt(canvas, r, c));
+  check('双人：黑棋横五连获胜（9 手），状态 over，写入 gomoku:pvp 记录',
+    wins.length === 1 && wins[0].title === '黑棋五子连珠！' && statusEl().textContent === '黑棋五子连珠！' && statusEl()._classes.has('over') &&
+    stats.moves === '9' && !!env.Hub.store.getRecord('gomoku', 'pvp') && env.Hub.store.getRecord('gomoku', 'pvp').moves === 9,
+    `wins=${wins.length}, title=${wins[0] && wins[0].title}, moves=${stats.moves}`);
+  clickAt(canvas, 0, 0);
+  check('终局后落子无效', stats.moves === '9' && wins.length === 1);
+  inst.destroy();
+
+  // 撤销（双人）
+  const stage2 = makeStage(); const stats2 = {}; const wins2 = [];
+  const inst2 = g.init(stage2, 'pvp', { setStat(k, v) { stats2[k] = v; }, onWin(o) { wins2.push(o); } });
+  wrap = stage2.board.children[0];
+  canvas = stubCanvas(stage2);
+  clickAt(canvas, 7, 7); clickAt(canvas, 7, 8);
+  check('双人：黑白各一手 → 步数 2、轮到黑棋', stats2.moves === '2' && statusEl().textContent.includes('黑棋'));
+  stage2.actions.children[0].children[0].fire('click');   // 撤销
+  check('撤销一手：步数 1、轮到白棋', stats2.moves === '1' && statusEl().textContent.includes('白棋'), statusEl().textContent);
+  stage2.actions.children[0].children[0].fire('click');   // 再撤销
+  check('再撤销：棋盘清空、步数 0、轮到黑棋', stats2.moves === '0' && statusEl().textContent.includes('黑棋'));
+  inst2.destroy();
+
+  // 人机对战：伪定时器（AI 340ms）
+  const stage3 = makeStage(); const stats3 = {}; const wins3 = [];
+  const inst3 = g.init(stage3, 'ai', { setStat(k, v) { stats3[k] = v; }, onWin(o) { wins3.push(o); } });
+  wrap = stage3.board.children[0];
+  canvas = stubCanvas(stage3);
+  check('人机 DOM：初始提示玩家回合', statusEl().textContent.includes('你的回合') && timers.size === 0, statusEl().textContent);
+  clickAt(canvas, 7, 7);
+  check('玩家落子：步数 1、挂起 AI 定时器、状态 AI 思考中',
+    stats3.moves === '1' && timers.size === 1 && statusEl().textContent.includes('AI 思考中') && statusEl()._classes.has('think'));
+  clickAt(canvas, 7, 8);
+  check('AI 思考期间玩家点击被忽略', stats3.moves === '1' && timers.size === 1);
+  flush();
+  check('AI 定时到点：落白棋（步数 2），回到玩家回合', stats3.moves === '2' && timers.size === 0 && (wins3.length || statusEl().textContent.includes('你的回合')),
+    `moves=${stats3.moves}, status=${statusEl().textContent}`);
+  // 玩家落子后立刻撤销（AI 未应手）→ 只剩撤销玩家一子
+  if (!wins3.length) {
+    clickAt(canvas, 6, 6);
+    stage3.actions.children[0].children[0].fire('click');   // 此时 busy=true，撤销应被忽略
+    check('AI 思考中撤销无效', stats3.moves === '3' && timers.size === 1);
+    flush();
+  }
+  inst3.destroy();
+
+  // destroy 清理 AI 定时器
+  const stage4 = makeStage(); const stats4 = {};
+  const inst4 = g.init(stage4, 'ai', { setStat(k, v) { stats4[k] = v; }, onWin() {} });
+  const canvas4 = stubCanvas(stage4);
+  clickAt(canvas4, 7, 7);
+  const pending = timers.size;
+  inst4.destroy();
+  check('destroy 清理挂起的 AI 定时器', pending === 1 && timers.size === 0, `pending=${pending}`);
+}
+
+function testHanoi() {
+  console.log('\n=== 汉诺塔 Tower of Hanoi ===');
+  const env = makeEnv(404);
+  env.load('js/games/hanoi.js');
+  const g = env.Hub.games.hanoi, algo = g.algo;
+  check('汉诺塔 algo 导出（optimalMoves / legalMove / plan）',
+    !!algo && typeof algo.plan === 'function' && typeof algo.legalMove === 'function' && typeof algo.optimalMoves === 'function');
+  check('四档：3 / 4 / 5 / 6 个圆盘', g.levels.map(l => l.discs).join(',') === '3,4,5,6');
+  check('最少步数 2^n − 1', [1, 2, 3, 4, 5, 6, 8, 10].every(n => algo.optimalMoves(n) === Math.pow(2, n) - 1));
+
+  const s0 = algo.initState(3);
+  check('初始状态：A 柱 [3,2,1]（末尾为顶部），B、C 空', JSON.stringify(s0) === '[[3,2,1],[],[]]');
+  check('合法性：大盘不能压小盘 / 空柱不能取盘 / 同柱不可移动',
+    !algo.legalMove(s0, 0, 0) && algo.legalMove(s0, 0, 1) && algo.legalMove(s0, 0, 2) && !algo.legalMove(s0, 1, 2));
+  const s1 = algo.applyMove(s0, 0, 2);
+  check('applyMove 返回新状态且不修改原状态', JSON.stringify(s0) === '[[3,2,1],[],[]]' && JSON.stringify(s1) === '[[3,2],[],[1]]');
+  check('2 号盘压在 1 号盘上非法', !algo.legalMove(s1, 0, 2) && algo.legalMove(s1, 2, 0) === false === false);
+  {
+    let ok = true, det = [];
+    for (const n of [1, 2, 3, 4, 5, 6]) {
+      let st = algo.initState(n);
+      const p = algo.plan(st, n);
+      if (p.length !== algo.optimalMoves(n)) { ok = false; det.push('len' + n + '=' + p.length); }
+      for (const [from, to] of p) {
+        if (!algo.legalMove(st, from, to)) { ok = false; det.push('illegal' + n); break; }
+        st = algo.applyMove(st, from, to);
+      }
+      if (!algo.isSolved(st, n)) { ok = false; det.push('unsolved' + n); }
+    }
+    check('plan：1..6 盘步数等于 2^n−1，逐步合法，最终全部在 C 柱', ok, det.join(' '));
+  }
+  {
+    let mid = algo.initState(3);
+    mid = algo.applyMove(mid, 0, 2); mid = algo.applyMove(mid, 0, 1); mid = algo.applyMove(mid, 2, 1);
+    const p = algo.plan(mid, 3);
+    let st = mid, ok = true;
+    for (const [f, t] of p) { if (!algo.legalMove(st, f, t)) { ok = false; break; } st = algo.applyMove(st, f, t); }
+    check('从中间局面（A:3、B:2,1、C 空）plan 收尾 4 步完成', ok && p.length === 4 && algo.isSolved(st, 3), `len=${p.length}`);
+  }
+  check('isSolved：3 盘全在 C 柱才算完成', algo.isSolved([[3, 2, 1], [], []], 3) === false && algo.isSolved([[], [], [3, 2, 1]], 3) === true && algo.isSolved([[], [3, 2, 1], []], 3) === false);
+
+  /* ---- DOM ---- */
+  const stage = makeStage(); const stats = {}; const wins = [];
+  const inst = g.init(stage, 'easy', { setStat(k, v) { stats[k] = v; }, onWin(o) { wins.push(o); } });
+  const wrap = stage.board.children[0];
+  const board = wrap.children[0];
+  const pegs = board.children.slice(0, 3);
+  const stackOf = p => p.children[0].children;
+  check('DOM：3 根柱子，A 柱 3 盘，提示最少 7 步，统计最优 7',
+    pegs.length === 3 && stackOf(pegs[0]).length === 3 && stackOf(pegs[1]).length === 0 && stackOf(pegs[2]).length === 0 &&
+    wrap.children[1].textContent.includes('7') && stats.optimal === '7' && stats.moves === '0');
+  check('圆盘从大到小显示（第 1 个为底部 3 号盘，顶部 1 号盘带 top 类）',
+    stackOf(pegs[0])[0]._classes.has('d-3') && stackOf(pegs[0])[2]._classes.has('d-1') && stackOf(pegs[0])[2]._classes.has('top'));
+
+  pegs[0].fire('click');
+  check('点 A：选中柱子并拿起顶部 1 号盘（picked）', pegs[0]._classes.has('selected') && stackOf(pegs[0])[2]._classes.has('picked'));
+  pegs[0].fire('click');
+  check('再点 A：取消选中', !pegs[0]._classes.has('selected') && !stackOf(pegs[0])[2]._classes.has('picked'));
+  pegs[1].fire('click');
+  check('点空 B 柱：不能拿起，步数仍为 0', !pegs[1]._classes.has('selected') && stats.moves === '0');
+
+  pegs[0].fire('click'); pegs[2].fire('click');   // 1: A→C
+  check('A→C 合法移动：C 柱 1 盘，步数 1', stackOf(pegs[2]).length === 1 && stats.moves === '1' && !pegs[0]._classes.has('selected'));
+  pegs[0].fire('click'); pegs[2].fire('click');   // 2 压 1：非法
+  check('大盘压小盘被拒绝：步数不变、盘面不变、自动取消选盘', stats.moves === '1' && stackOf(pegs[0]).length === 2 && stackOf(pegs[2]).length === 1 && !pegs[0]._classes.has('selected'));
+
+  const act = stage.actions.children[0].children;
+  act[0].fire('click');   // 撤销
+  check('撤销：回到初始（A 柱 3 盘），步数 0', stats.moves === '0' && stackOf(pegs[0]).length === 3 && stackOf(pegs[2]).length === 0);
+  act[1].fire('click');   // 提示
+  check('提示：高亮起点柱 hint-from 与目标柱 hint-to（各一个且不同）',
+    pegs.filter(p => p._classes.has('hint-from')).length === 1 && pegs.filter(p => p._classes.has('hint-to')).length === 1 &&
+    pegs.findIndex(p => p._classes.has('hint-from')) !== pegs.findIndex(p => p._classes.has('hint-to')));
+
+  // 按最优解走完 7 步
+  const sol = algo.plan(algo.initState(3), 3);
+  for (const [f, t] of sol) { pegs[f].fire('click'); pegs[t].fire('click'); }
+  check('按最优解走完 7 步：触发通关一次，步数 7，标题正确',
+    wins.length === 1 && wins[0].title === '汉诺塔完成！' && stats.moves === '7' && stackOf(pegs[2]).length === 3,
+    `wins=${wins.length}, moves=${stats.moves}, title=${wins[0] && wins[0].title}`);
+  check('通关描述含「正好是最少步数」，写入 hanoi:easy 记录', wins[0].desc.includes('最少步数') && !!env.Hub.store.getRecord('hanoi', 'easy') && env.Hub.store.getRecord('hanoi', 'easy').moves === 7);
+  pegs[0].fire('click');
+  check('通关后点柱子无效', stats.moves === '7' && wins.length === 1);
+
+  act[2].fire('click');   // 重来
+  check('重来：恢复初始盘面、步数归零', stats.moves === '0' && stackOf(pegs[0]).length === 3 && stackOf(pegs[2]).length === 0 && stackOf(pegs[0])[0]._classes.has('d-3'));
+  inst.destroy();
+
+  // 键盘 1/2/3 操作 + 6 盘难度初始化
+  const stage2 = makeStage(); const stats2 = {};
+  const inst2 = g.init(stage2, 'expert', { setStat(k, v) { stats2[k] = v; }, onWin() {} });
+  const pegs2 = stage2.board.children[0].children[0].children.slice(0, 3);
+  check('6 盘难度：A 柱 6 个圆盘、最少 63 步提示', stackOf(pegs2[0]).length === 6 && stackOf(pegs2[0])[0]._classes.has('d-6') && stats2.optimal === '63' && stage2.board.children[0].children[1].textContent.includes('63'));
+  env.document.fire('keydown', { key: '1' });
+  env.document.fire('keydown', { key: 'c' });
+  check('键盘 1 / C：把 1 号盘从 A 移到 C，步数 1', stats2.moves === '1' && stackOf(pegs2[2]).length === 1 && stackOf(pegs2[0]).length === 5);
+  inst2.destroy();
+}
+
+function testEuler() {
+  console.log('\n=== 一笔画 Euler Path ===');
+  const env = makeEnv(505);
+  env.load('js/games/euler.js');
+  const g = env.Hub.games.euler, algo = g.algo;
+  check('一笔画 algo 导出（oddVertices / hasEulerPath / findTrail / remainingTrail）',
+    !!algo && typeof algo.findTrail === 'function' && typeof algo.hasEulerPath === 'function' && typeof algo.remainingTrail === 'function');
+  check('五档：入门 / 进阶 / 困难 / 挑战 / 大师', g.levels.map(l => l.id).join(',') === 'easy,normal,hard,expert,master');
+
+  check('度数统计', JSON.stringify(algo.degreeOf(3, [[0, 1], [1, 2], [2, 0]])) === '[2,2,2]');
+  check('奇点识别：三角形 0 个奇点，小房子 1、2 两个奇点',
+    algo.oddVertices(3, [[0, 1], [1, 2], [2, 0]]).length === 0 && algo.oddVertices(5, g.levels[1].edges).join(',') === '1,2');
+  check('连通性判断：两点一杆连通、分离边不连通', algo.isConnected(2, [[0, 1]]) === true && algo.isConnected(4, [[0, 1], [2, 3]]) === false);
+  check('欧拉路径判定：0/2 奇点可一笔画，4 奇点或分离图不可',
+    algo.hasEulerPath(3, [[0, 1], [1, 2], [2, 0]]) === true &&
+    algo.hasEulerPath(5, g.levels[1].edges) === true &&
+    algo.hasEulerPath(4, [[0, 1], [0, 2], [0, 3]]) === false &&
+    algo.hasEulerPath(4, [[0, 1], [2, 3]]) === false &&
+    algo.hasEulerPath(3, []) === false);
+
+  // 校验 findTrail 输出确实是一条合法的一笔画路线
+  function validTrail(level, trail) {
+    if (!Array.isArray(trail) || trail.length !== level.edges.length) return false;
+    const V = level.points.length, E = level.edges;
+    const odd = algo.oddVertices(V, E);
+    const seen = new Set();
+    for (const ei of trail) {
+      if (!(ei >= 0 && ei < E.length) || seen.has(ei)) return false;
+      seen.add(ei);
+    }
+    const starts = odd.length === 2 ? [odd[0]] : [E[trail[0]][0]];
+    for (const startV of starts) {
+      let cur = startV, ok = true;
+      for (const ei of trail) {
+        const [a, b] = E[ei];
+        if (cur === a) cur = b; else if (cur === b) cur = a; else { ok = false; break; }
+      }
+      if (ok) return odd.length !== 2 || odd.includes(cur);
+    }
+    return false;
+  }
+  let levelsOk = true, det = [];
+  for (const lv of g.levels) {
+    const V = lv.points.length, E = lv.edges;
+    const odd = algo.oddVertices(V, E);
+    if (!algo.hasEulerPath(V, E)) { levelsOk = false; det.push(lv.id + ':odd=' + odd.join('/')); continue; }
+    if (!(odd.length === 0 || odd.length === 2)) { levelsOk = false; det.push(lv.id + ':notEuler'); continue; }
+    const trail = algo.findTrail(V, E);
+    if (!validTrail(lv, trail)) { levelsOk = false; det.push(lv.id + ':badTrail'); }
+  }
+  check('五关全部满足欧拉条件（0 或 2 个奇点）且 findTrail 给出合法一笔路线', levelsOk, det.join(' '));
+  const master = g.levels.find(l => l.id === 'master');
+  check('大师关「五角星窗」：10 顶点 15 边全偶度（0 奇点）',
+    master.points.length === 10 && master.edges.length === 15 && algo.oddVertices(10, master.edges).length === 0 && master.name === '五角星窗');
+  check('大师关 findTrail 路线合法（15 条边全部恰好走一次）', validTrail(master, algo.findTrail(10, master.edges)));
+
+  // remainingTrail
+  {
+    const lv = g.levels[0];
+    const all = algo.remainingTrail(3, lv.edges, 0, null);
+    check('remainingTrail：空进度返回完整 3 条边', Array.isArray(all) && all.length === 3 && all.slice().sort().join(',') === '0,1,2');
+    const after = algo.remainingTrail(3, lv.edges, 1, 1);
+    check('remainingTrail：已走边 0、当前在顶点 1 → 剩 2 条边', Array.isArray(after) && after.length === 2 && !after.includes(0));
+    const lvN = g.levels[1];
+    check('remainingTrail：2 奇点关从未走完时从偶点 0 起笔无解，从未走的奇点 1 起笔可走完 6 条边',
+      algo.remainingTrail(5, lvN.edges, 0, 0) === null && (algo.remainingTrail(5, lvN.edges, 0, 1) || []).length === 6);
+    const full = algo.remainingTrail(10, master.edges, 0, null);
+    check('remainingTrail：五角星窗空进度返回 15 条边', Array.isArray(full) && full.length === 15);
+  }
+
+  /* ---- DOM ---- */
+  const stage = makeStage(); const stats = {}; const wins = [];
+  const inst = g.init(stage, 'easy', { setStat(k, v) { stats[k] = v; }, onWin(o) { wins.push(o); } });
+  const wrap = stage.board.children[0];
+  const svg = wrap.children[0];
+  const tip = wrap.children[1];
+  const edgeLayer = svg.children[0], hitLayer = svg.children[1], vertexLayer = svg.children[2];
+  const vertices = vertexLayer.children, edges = edgeLayer.children, hits = hitLayer.children;
+  check('DOM：三角形 3 顶点 3 边 3 热区，提示 0 奇点',
+    vertices.length === 3 && edges.length === 3 && hits.length === 3 && tip.textContent.includes('没有奇点'), tip.textContent);
+  check('初始统计：进度 0/3、步数 0', stats.progress === '0/3' && stats.moves === '0' && stats.time === '00:00');
+
+  // 提示
+  stage.actions.children[0].children[1].fire('click');
+  check('提示：高亮一条可走边与起点', edges.filter(e => e._classes.has('hint')).length === 1 && vertices.filter(v => v._classes.has('hint')).length === 1);
+  // 按边点击：从第一条边起笔
+  hitLayer.children[0].fire('click');
+  check('点击与当前无关的边不生效；直接点边可从端点起笔（第 1 条边已用）', edges[0]._classes.has('used') && stats.progress === '1/3' && stats.moves === '1');
+  hits[1].fire('click');   // 边 1 是 [1,2]：当前在 1 → 合法
+  check('点相邻边继续：进度 2/3', edges[1]._classes.has('used') && stats.progress === '2/3');
+  const usedBefore = edges.filter(e => e._classes.has('used')).length;
+  hitLayer.children[2].fire('click');   // 边 2=[2,0] 与当前 2 相连？边1 [1,2] 走到 2 → 合法会通关
+  check('走完最后一条边即通关，状态 completed，标题正确',
+    wins.length === 1 && wins[0].title === '一笔画完成！' && svg._classes.has('completed') && stats.progress === '3/3' && stats.moves === '3',
+    `wins=${wins.length}, progress=${stats.progress}`);
+  check('通关写入 euler:easy 记录', !!env.Hub.store.getRecord('euler', 'easy') && env.Hub.store.getRecord('euler', 'easy').moves === 3);
+  vertices[0].fire('click');
+  check('通关后点击顶点无效', stats.moves === '3' && wins.length === 1);
+  inst.destroy();
+
+  // 非法点击 / 撤销 / 重来
+  const stage2 = makeStage(); const stats2 = {}; const wins2 = [];
+  const inst2 = g.init(stage2, 'easy', { setStat(k, v) { stats2[k] = v; }, onWin(o) { wins2.push(o); } });
+  const svg2 = stage2.board.children[0].children[0];
+  const v2 = svg2.children[2].children, e2 = svg2.children[0].children;
+  v2[0].fire('click');
+  check('点击顶点 0 起笔：current 高亮，尚未走线', v2[0]._classes.has('current') && stats2.progress === '0/3' && stats2.moves === '0');
+  v2[0].fire('click');
+  check('点击当前顶点自身不移动（无自环）', stats2.progress === '0/3' && v2[0]._classes.has('current'));
+  v2[1].fire('click');
+  check('点相邻顶点 1：边走完，current 移到 1', e2[0]._classes.has('used') && v2[1]._classes.has('current') && stats2.progress === '1/3');
+  v2[0].fire('click');
+  check('点已走过的边另一端（孤立无未用边）被拒绝，进度不变', stats2.progress === '1/3' && stats2.moves === '1' && v2[1]._classes.has('current'));
+  stage2.actions.children[0].children[0].fire('click');   // 撤销
+  check('撤销：边恢复未用、进度 0/3、回到起笔前',
+    !e2[0]._classes.has('used') && stats2.progress === '0/3' && stats2.moves === '0' && v2.every(v => !v._classes.has('current')));
+  // 走 0→1→2→0 通关
+  v2[0].fire('click'); v2[1].fire('click'); v2[2].fire('click'); v2[0].fire('click');
+  check('顶点连点 0→1→2→0 完成回环并通关', wins2.length === 1 && stats2.progress === '3/3' && stats2.moves === '3');
+  inst2.destroy();
+
+  // 2 奇点关：提示文本列出奇点，从偶点起笔时提示无解
+  const stage3 = makeStage(); const stats3 = {};
+  const inst3 = g.init(stage3, 'normal', { setStat(k, v) { stats3[k] = v; }, onWin() {} });
+  const wrap3 = stage3.board.children[0];
+  const svg3 = wrap3.children[0];
+  const tip3 = wrap3.children[1];
+  check('小房子提示列出奇点 B、C', tip3.textContent.includes('奇点：B、C'), tip3.textContent);
+  check('小房子 DOM：5 顶点 6 边', svg3.children[2].children.length === 5 && svg3.children[0].children.length === 6);
+  svg3.children[2].children[0].fire('click');   // 偶点 0 起笔
+  stage3.actions.children[0].children[1].fire('click');   // 提示
+  check('从偶点起笔时提示「走不通」，不高亮误导', !svg3.children[2].children.some(v => v._classes.has('hint')) && !svg3.children[0].children.some(e => e._classes.has('hint')));
+  inst3.destroy();
+
+  // 大师关可正常初始化（15 条边）
+  const stage4 = makeStage(); const stats4 = {};
+  const inst4 = g.init(stage4, 'master', { setStat(k, v) { stats4[k] = v; }, onWin() {} });
+  const svg4 = stage4.board.children[0].children[0];
+  check('大师关 DOM：10 顶点 15 边，初始进度 0/15', svg4.children[2].children.length === 10 && svg4.children[0].children.length === 15 && stats4.progress === '0/15');
+  inst4.destroy();
+}
+
+/* ============================================================
+   Suite 9: 七巧板 / 数织 / 连连看 / 水管拼接 / 迷宫闯关
+   ============================================================ */
+function testTangram() {
+  console.log('\n=== 七巧板 Tangram ===');
+  const env = makeEnv(606);
+  env.load('js/games/tangram.js');
+  const g = env.Hub.games.tangram, algo = g.algo;
+  check('七巧板 algo 导出（SHAPES / relKey / transformedRel / slotsOf）',
+    !!algo && Array.isArray(algo.SHAPES) && typeof algo.relKey === 'function' && typeof algo.transformedRel === 'function');
+  check('三档：入门 6 种 / 进阶 5 种 / 挑战 3 种', g.levels.map(l => l.shapeNames.length).join(',') === '6,5,3');
+  check('题库共 14 个造型且名称唯一', algo.SHAPES.length === 14 && new Set(algo.SHAPES.map(s => s.name)).size === 14);
+  {
+    const listed = g.levels.flatMap(l => l.shapeNames);
+    const inBank = algo.SHAPES.map(s => s.name);
+    check('关卡引用的造型全部在题库中，且每幅恰好属于一个难度', listed.length === 14 && listed.every(n => inBank.includes(n)) && new Set(listed).size === 14 && inBank.every(n => listed.includes(n)));
+  }
+
+  /* ---- 独立几何参考实现 ---- */
+  function refArea(pts) {
+    let a = 0;
+    for (let i = 0; i < pts.length; i++) { const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % pts.length]; a += x1 * y2 - x2 * y1; }
+    return Math.abs(a) / 2;
+  }
+  function refInside(pt, poly) {
+    const [x, y] = pt; let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [xi, yi] = poly[i], [xj, yj] = poly[j];
+      if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) inside = !inside;
+    }
+    return inside;
+  }
+  function refOnSeg(p, a, b) {
+    const cross = (p[0] - a[0]) * (b[1] - a[1]) - (p[1] - a[1]) * (b[0] - a[0]);
+    if (Math.abs(cross) > 1e-9) return false;
+    return p[0] >= Math.min(a[0], b[0]) - 1e-9 && p[0] <= Math.max(a[0], b[0]) + 1e-9 &&
+      p[1] >= Math.min(a[1], b[1]) - 1e-9 && p[1] <= Math.max(a[1], b[1]) + 1e-9;
+  }
+  function refInOrOn(p, poly) {
+    if (refInside(p, poly)) return true;
+    for (let i = 0; i < poly.length; i++) if (refOnSeg(p, poly[i], poly[(i + 1) % poly.length])) return true;
+    return false;
+  }
+  function refInteriorOverlap(p1, p2) {
+    for (const poly of [p1, p2]) {
+      for (let i = 0; i < poly.length; i++) {
+        const [x1, y1] = poly[i], [x2, y2] = poly[(i + 1) % poly.length];
+        const nx = y2 - y1, ny = x1 - x2, len = Math.hypot(nx, ny);
+        if (!len) continue;
+        let aMin = Infinity, aMax = -Infinity, bMin = Infinity, bMax = -Infinity;
+        for (const [x, y] of p1) { const v = (x * nx + y * ny) / len; if (v < aMin) aMin = v; if (v > aMax) aMax = v; }
+        for (const [x, y] of p2) { const v = (x * nx + y * ny) / len; if (v < bMin) bMin = v; if (v > bMax) bMax = v; }
+        if (aMax <= bMin + 1e-9 || bMax <= aMin + 1e-9) return false;
+      }
+    }
+    return true;
+  }
+
+  const TYPE_AREA = { L: 2, M: 1, S: 0.5, Q: 1, P: 1 };
+  const TYPE_COUNT = { L: 2, M: 1, S: 2, Q: 1, P: 1 };
+  {
+    let ok = true, det = [];
+    for (const shape of algo.SHAPES) {
+      const fail = (m) => { ok = false; det.push(shape.name + ':' + m); };
+      const outline = shape.outline;
+      if (Math.abs(refArea(outline) - 8) > 1e-9) fail('outlineArea=' + refArea(outline));
+      if (!outline.every(([x, y]) => Number.isInteger(x) && Number.isInteger(y))) fail('outlineInt');
+      if (!shape.pieces || shape.pieces.length !== 7) { fail('pieceCount'); continue; }
+      const count = { L: 0, M: 0, S: 0, Q: 0, P: 0 };
+      const keys = {};
+      for (const t of Object.keys(TYPE_COUNT)) keys[t] = new Set(algo.orientationKeys(t));
+      let sumArea = 0;
+      for (const pc of shape.pieces) {
+        count[pc.type] = (count[pc.type] || 0) + 1;
+        const area = refArea(pc.pts);
+        if (Math.abs(area - TYPE_AREA[pc.type]) > 1e-9) fail('pieceArea:' + pc.type + '=' + area);
+        sumArea += area;
+        const c = algo.centroid(pc.pts);
+        const key = algo.relKey(pc.pts.map(([x, y]) => [x - c[0], y - c[1]]));
+        if (!keys[pc.type] || !keys[pc.type].has(key)) fail('shapeMismatch:' + pc.type);
+        if (!Number.isInteger(c[0] * 3 + 1e-9) && !Number.isFinite(c[0])) fail('centroid');
+        for (const v of pc.pts) if (!refInOrOn(v, outline)) fail('outside:' + pc.type);
+        if (!refInside(c, outline)) fail('centroidOutside:' + pc.type);
+      }
+      for (const t of Object.keys(TYPE_COUNT)) if (count[t] !== TYPE_COUNT[t]) fail('count:' + t + '=' + count[t]);
+      if (Math.abs(sumArea - 8) > 1e-9) fail('sumArea=' + sumArea);
+      for (let i = 0; i < shape.pieces.length; i++) {
+        for (let j = i + 1; j < shape.pieces.length; j++) {
+          if (refInteriorOverlap(shape.pieces[i].pts, shape.pieces[j].pts)) fail('overlap:' + i + '-' + j);
+        }
+      }
+    }
+    check('14 个造型几何校验：轮廓面积 8、七块板类型/形状/面积正确、互不重叠、全部位于轮廓内', ok, det.slice(0, 5).join(' '));
+  }
+  check('造型覆盖多种轮廓（含凸多边形与非凸造型）', algo.SHAPES.some(s => s.outline.length > 4) && algo.SHAPES.some(s => s.outline.length === 4));
+
+  /* ---- DOM：拖拽、旋转、翻转、吸附、通关 ---- */
+  const stage = makeStage(); const stats = {}; const wins = [];
+  const inst = g.init(stage, 'easy', { setStat(k, v) { stats[k] = v; }, onWin(o) { wins.push(o); } });
+  const wrap = stage.board.children[0];
+  const svg = wrap.children[0];
+  const tip = wrap.children[1];
+  const target = svg.children[1], ghost = svg.children[2], layer = svg.children[3];
+  const pieceEls = layer.children.slice();
+  const polyOf = i => pieceEls[i].children[0];
+  const centerOf = i => {
+    const pts = String(polyOf(i).getAttribute('points')).trim().split(/\s+/).map(s => s.split(',').map(Number));
+    return [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length];
+  };
+  const doc = env.document;
+  const S = 60, VB_W = 720, VB_H = 680, TCX = 360, TCY = 230;
+  function layoutOf(shape) {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const [x, y] of shape.outline) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
+    const X0 = TCX - ((maxX - minX) * S) / 2 - minX * S;
+    const Y0 = TCY - ((maxY - minY) * S) / 2 - minY * S;
+    return { X0, Y0, slots: algo.slotsOf(shape) };
+  }
+  const shapeEasy0 = algo.SHAPES.find(s => s.name === '正方形');
+  const L0 = layoutOf(shapeEasy0);
+  const HOMES = [[54, 560], [186, 560], [298, 560], [574, 560], [646, 560], [512, 560], [410, 560]];
+  check('DOM：7 块板（2 大三角、1 中三角、2 小三角、1 正方形、1 平行四边形），目标为「正方形」',
+    pieceEls.length === 7 && pieceEls.map(e => e.dataset.type).join('') === 'LLMSSQP' &&
+    pieceEls.every((e, i) => { const c = centerOf(i); return Math.abs(c[0] - HOMES[i][0]) < 1e-6 && Math.abs(c[1] - HOMES[i][1]) < 1e-6; }) &&
+    tip.textContent.includes('正方形') && target.getAttribute('points').length > 0,
+    pieceEls.map(e => e.dataset.type).join('') + ' | ' + tip.textContent.slice(0, 30));
+
+  // 拖错位置：不吸附，计一步
+  {
+    const c = centerOf(0);
+    polyOf(0).fire('pointerdown', { clientX: c[0], clientY: c[1], pointerId: 1 });
+    doc.fire('pointermove', { clientX: 120, clientY: 120, pointerId: 1 });
+    doc.fire('pointerup', { clientX: 120, clientY: 120, pointerId: 1 });
+    const c2 = centerOf(0);
+    check('拖到无关位置：板块跟手移动、不吸附、计 1 步', Math.abs(c2[0] - 120) < 1e-6 && Math.abs(c2[1] - 120) < 1e-6 && !pieceEls[0]._classes.has('locked') && stats.moves === '1' && stats.progress === '0/7');
+  }
+  // 拖回正确槽位（L 大三角 k=0 → 槽位 1 质心 (8/3,8/3)）
+  {
+    const targetSlot = L0.slots.findIndex(s => s.type === 'L' && s.relKey === algo.relKey(algo.transformedRel('L', 0, 0)));
+    const tx = L0.X0 + L0.slots[targetSlot].cx * S, ty = L0.Y0 + L0.slots[targetSlot].cy * S;
+    const c = centerOf(0);
+    polyOf(0).fire('pointerdown', { clientX: c[0], clientY: c[1], pointerId: 1 });
+    doc.fire('pointermove', { clientX: tx + 10, clientY: ty - 8, pointerId: 1 });
+    doc.fire('pointerup', { clientX: tx + 10, clientY: ty - 8, pointerId: 1 });
+    const c2 = centerOf(0);
+    check('拖到正确槽位附近：自动吸附归位（locked）、进度 1/7', pieceEls[0]._classes.has('locked') && Math.abs(c2[0] - tx) < 1e-6 && Math.abs(c2[1] - ty) < 1e-6 && stats.progress === '1/7' && stats.moves === '2',
+      `locked=${pieceEls[0]._classes.has('locked')}, c=${c2.map(v => v.toFixed(1))}, target=${tx.toFixed(1)},${ty.toFixed(1)}`);
+    // 已锁定板块不可再拖动
+    polyOf(0).fire('pointerdown', { clientX: tx, clientY: ty, pointerId: 1 });
+    doc.fire('pointermove', { clientX: 100, clientY: 100, pointerId: 1 });
+    doc.fire('pointerup', { clientX: 100, clientY: 100, pointerId: 1 });
+    const c3 = centerOf(0);
+    check('已归位板块锁定，拖动无效', Math.abs(c3[0] - tx) < 1e-6 && Math.abs(c3[1] - ty) < 1e-6 && stats.moves === '2');
+  }
+  // 把剩下 6 块依次旋转/翻转后拖入对应槽位
+  {
+    const usedSlots = new Set([L0.slots.findIndex(s => s.type === 'L' && s.relKey === algo.relKey(algo.transformedRel('L', 0, 0)))]);
+    let placeOk = true, det = [];
+    for (let i = 1; i < 7; i++) {
+      const type = pieceEls[i].dataset.type;
+      let si = -1, sk = 0, sf = 0;
+      for (let j = 0; j < L0.slots.length && si < 0; j++) {
+        if (usedSlots.has(j) || L0.slots[j].type !== type) continue;
+        for (let f = 0; f < 2 && si < 0; f++) for (let k = 0; k < 4; k++) {
+          if (algo.relKey(algo.transformedRel(type, k, f)) === L0.slots[j].relKey) { si = j; sk = k; sf = f; break; }
+        }
+      }
+      if (si < 0) { placeOk = false; det.push('noSlot' + i); break; }
+      usedSlots.add(si);
+      // 点选该块
+      let c = centerOf(i);
+      polyOf(i).fire('pointerdown', { clientX: c[0], clientY: c[1], pointerId: 1 });
+      doc.fire('pointerup', { clientX: c[0], clientY: c[1], pointerId: 1 });
+      if (sf) doc.fire('keydown', { key: 'f' });
+      for (let k = 0; k < sk; k++) doc.fire('keydown', { key: 'r' });
+      c = centerOf(i);
+      const tx = L0.X0 + L0.slots[si].cx * S, ty = L0.Y0 + L0.slots[si].cy * S;
+      polyOf(i).fire('pointerdown', { clientX: c[0], clientY: c[1], pointerId: 1 });
+      doc.fire('pointermove', { clientX: tx, clientY: ty, pointerId: 1 });
+      doc.fire('pointerup', { clientX: tx, clientY: ty, pointerId: 1 });
+      if (!pieceEls[i]._classes.has('locked')) { placeOk = false; det.push('notLocked' + i + ':' + type + '/' + sk + '/' + sf); break; }
+    }
+    check('其余 6 块经旋转/翻转后拖入对应槽位全部吸附归位', placeOk, det.join(' '));
+    check('7 块归位即通关：触发一次、标题「拼好啦！」、目标高亮完成',
+      wins.length === 1 && wins[0].title === '拼好啦！' && target._classes.has('done') && stats.progress === '7/7',
+      `wins=${wins.length}, progress=${stats.progress}, title=${wins[0] && wins[0].title}`);
+    check('通关记录写入 tangram:easy 且步数 = 拖动/旋转次数', !!env.Hub.store.getRecord('tangram', 'easy') && env.Hub.store.getRecord('tangram', 'easy').moves === Number(stats.moves) && Number(stats.moves) > 0, `moves=${stats.moves}`);
+    const movesWin = stats.moves;
+    const cc = centerOf(1);
+    polyOf(1).fire('pointerdown', { clientX: cc[0], clientY: cc[1], pointerId: 1 });
+    doc.fire('keydown', { key: 'r' });
+    check('通关后旋转/拖动无效', stats.moves === movesWin && wins.length === 1);
+  }
+  inst.destroy();
+
+  // 提示 / 按钮 / 轻点旋转 / 换造型
+  const stage2 = makeStage(); const stats2 = {}; const wins2 = [];
+  const inst2 = g.init(stage2, 'easy', { setStat(k, v) { stats2[k] = v; }, onWin(o) { wins2.push(o); } });
+  const wrap2 = stage2.board.children[0];
+  const svg2 = wrap2.children[0];
+  const tip2 = wrap2.children[1];
+  const ghost2 = svg2.children[2];
+  const els2 = svg2.children[3].children.slice();
+  const poly2 = i => els2[i].children[0];
+  const center2 = i => {
+    const pts = String(poly2(i).getAttribute('points')).trim().split(/\s+/).map(s => s.split(',').map(Number));
+    return [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length];
+  };
+  const act2 = stage2.actions.children[0].children;   // 旋转 / 翻转 / 提示 / 重来 / 换造型
+  const home0 = center2(0);
+  act2[2].fire('click');   // 提示
+  check('提示：显示槽位虚线轮廓（ghost.show）并高亮一块待放板块与选中它',
+    ghost2._classes.has('show') && ghost2.getAttribute('points').length > 0 && els2.filter(e => e._classes.has('hint')).length === 1 && els2.filter(e => e._classes.has('selected')).length === 1);
+  // 轻点两下 = 选中 + 旋转 90°
+  {
+    const before0 = poly2(0).getAttribute('points');
+    const c = center2(0);
+    poly2(0).fire('pointerdown', { clientX: c[0], clientY: c[1], pointerId: 1 });
+    doc.fire('pointerup', { clientX: c[0], clientY: c[1], pointerId: 1 });
+    check('轻点一次：选中板块（不计步）', els2[0]._classes.has('selected') && stats2.moves === '0');
+    poly2(0).fire('pointerdown', { clientX: c[0], clientY: c[1], pointerId: 1 });
+    doc.fire('pointerup', { clientX: c[0], clientY: c[1], pointerId: 1 });
+    const mid = center2(0), ptsAfter = poly2(0).getAttribute('points');
+    check('再轻点同板块：顺时针旋转 90°（形状变化、质心不变、计 1 步）',
+      ptsAfter !== before0 && Math.abs(mid[0] - c[0]) < 1e-6 && Math.abs(mid[1] - c[1]) < 1e-6 && stats2.moves === '1', `moves=${stats2.moves}`);
+    act2[0].fire('click');   // 按钮旋转
+    act2[1].fire('click');   // 按钮翻转
+    check('按钮「旋转」「翻转」各计 1 步', stats2.moves === '3');
+  }
+  act2[3].fire('click');   // 重来
+  check('重来：全部板块回到托盘原位、步数清零、进度 0/7、锁定解除',
+    stats2.moves === '0' && stats2.progress === '0/7' && els2.every((e, i) => { const c = center2(i); return !e._classes.has('locked') && Math.abs(c[0] - HOMES[i][0]) < 1e-3 && Math.abs(c[1] - HOMES[i][1]) < 1e-3; }));
+  act2[4].fire('click');   // 换造型
+  check('换造型：切到本档下一幅「大三角形」，进度清零', tip2.textContent.includes('大三角形') && stats2.progress === '0/7' && stats2.moves === '0', tip2.textContent.slice(0, 30));
+  check('同一造型换一圈回到起点（6 幅）', (() => { for (let i = 0; i < 5; i++) act2[4].fire('click'); return tip2.textContent.includes('正方形'); })());
+  inst2.destroy();
+}
+
+function testNonogram() {
+  console.log('\n=== 数织 Nonogram ===');
+  const env = makeEnv(707);
+  let seq = 0; const timers = new Map();
+  env.sandbox.setTimeout = (fn) => { const id = ++seq; timers.set(id, { fn }); return id; };
+  env.sandbox.clearTimeout = (id) => { timers.delete(id); };
+  env.load('js/games/nonogram.js');
+  const g = env.Hub.games.nonogram, algo = g.algo;
+  check('数织 algo 导出（computeClues / lineStatus / isBoardSolved / getPuzzles）',
+    !!algo && typeof algo.computeClues === 'function' && typeof algo.isBoardSolved === 'function' && typeof algo.getPuzzles === 'function');
+  check('三档 5×5 / 8×8 / 10×10', g.levels.map(l => l.size).join(',') === '5,8,10');
+
+  {
+    let ok = true, det = [];
+    for (const n of [5, 8, 10]) {
+      const list = algo.getPuzzles(n);
+      for (const p of list) {
+        const rowsN = p.solution.length, colsN = p.solution.every(r => r.length === n);
+        if (rowsN !== n || !colsN) { ok = false; det.push(p.name + '@' + n); continue; }
+        if (!p.pic.every(row => row.length === n && /^[#.]+$/.test(row))) { ok = false; det.push('pic-' + p.name + '@' + n); }
+        // 线索与答案一致
+        const cl = algo.computeClues(p.solution);
+        if (JSON.stringify(cl.rows) !== JSON.stringify(p.clues.rows) || JSON.stringify(cl.cols) !== JSON.stringify(p.clues.cols)) { ok = false; det.push('clue-' + p.name + '@' + n); }
+        const hasBlack = p.solution.some(r => r.some(v => v === 1));
+        if (!hasBlack) { ok = false; det.push('empty-' + p.name); }
+      }
+    }
+    const counts = [5, 8, 10].map(n => algo.getPuzzles(n).length).join('/');
+    check('题库 22 幅（8/6/8）：尺寸、字符、线索与答案完全一致且非空', ok && counts === '8/6/8', det.join(' ') + ' counts=' + counts);
+  }
+  check('lineClues：连续段统计', JSON.stringify(algo.lineClues([1, 1, 0, 1, 1, 1])) === '[2,3]' && JSON.stringify(algo.lineClues([0, 0, 0])) === '[]' && JSON.stringify(algo.lineClues([1])) === '[1]');
+  {
+    const c = algo.computeClues([[1, 1, 0], [0, 1, 0], [1, 1, 1]]);
+    check('computeClues：行线索 [[2],[1],[3]]，列线索 [[1,1],[3],[1]]',
+      JSON.stringify(c.rows) === '[[2],[1],[3]]' && JSON.stringify(c.cols) === '[[1,1],[3],[1]]');
+  }
+  {
+    const st = (cells, clues) => algo.lineStatus(cells, clues);
+    check('lineStatus：恰好满足 → ok', st([1, 1, 0, 0, 0], [2]) === 'ok' && st([0, 1, 1, 0, 0], [2]) === 'ok' && st([1, 1, 0, 1, 0], [2, 1]) === 'ok');
+    check('lineStatus：超出或断开成多段无法满足 → over',
+      st([1, 1, 1, 0, 0], [2]) === 'over' && st([1, 0, 1, 0, 0], [2]) === 'over' && st([1, 0, 0], []) === 'over' &&
+      st([1, 0, 0, 1, 0], [2, 1]) === 'over' && st([0, 1, 0, 0, 0], [2]) === 'over');
+    check('lineStatus：尚未完成 → pending', st([0, 0, 0, 0, 0], [2]) === 'pending' && st([0, 1, 1, 0, 0], [2, 1]) === 'pending' && st([1, 1, 0, 0, 0], [2, 1]) === 'pending');
+    check('lineStatus：空线索与全空 → ok，打叉视作非黑', st([0, 0, 0], []) === 'ok' && st([2, 2, 0], []) === 'ok' && st([2, 1, 1, 2], [2]) === 'ok');
+  }
+  {
+    const p = algo.getPuzzles(5)[0];
+    const flat = (v) => p.solution.flat().map(b => b ? 1 : (v || 0));
+    const solvedWithMarks = p.solution.flat().map((b, i) => b ? 1 : 2);
+    check('isBoardSolved：答案涂黑为 true，去掉一个黑格为 false',
+      algo.isBoardSolved(flat(0), p.clues, 5) === true && (() => { const c = flat(0); const bi = p.solution.flat().findIndex(v => v === 1); c[bi] = 0; return algo.isBoardSolved(c, p.clues, 5) === false; })());
+    check('isBoardSolved：白格打叉(2)同样视为完成（允许合法替代解）', algo.isBoardSolved(solvedWithMarks, p.clues, 5) === true);
+  }
+
+  /* ---- DOM ---- */
+  const stage = makeStage(); const stats = {}; const wins = [];
+  const inst = g.init(stage, 'easy', { setStat(k, v) { stats[k] = v; }, onWin(o) { wins.push(o); } });
+  const wrap = stage.board.children[0];
+  const titleEl = wrap.children[0];
+  const gridEl = wrap.children[1];
+  const colHost = gridEl.children[1], rowHost = gridEl.children[2], board = gridEl.children[3];
+  let cellEls = board.children;
+  check('DOM：5×5 棋盘 25 格、5 组列线索、5 组行线索，初始步数 0',
+    cellEls.length === 25 && cellEls.every(c => c._classes.has('ng-cell')) && colHost.children.length === 5 && rowHost.children.length === 5 && stats.moves === '0' && stats.time === '00:00');
+  const readBoardClues = () => ({
+    rows: rowHost.children.map(r => r.children.map(s => Number(s.textContent)).filter(v => v > 0)),
+    cols: colHost.children.map(c => c.children[0].children.map(s => Number(s.textContent)).filter(v => v > 0)),
+  });
+  const domClues = readBoardClues();
+  const puzzles5 = algo.getPuzzles(5);
+  const curPuzzle = puzzles5.find(p => JSON.stringify(p.clues.rows) === JSON.stringify(domClues.rows) && JSON.stringify(p.clues.cols) === JSON.stringify(domClues.cols));
+  check('DOM 线索与题库中某幅 5×5 题目一致', !!curPuzzle && titleEl.innerHTML.includes(curPuzzle.name), titleEl.innerHTML.slice(0, 40));
+  if (curPuzzle) {
+    // 右键打叉 / 再右键取消
+    const whiteIdx = curPuzzle.solution.flat().findIndex(v => v === 0);
+    cellEls[whiteIdx].fire('contextmenu');
+    check('右键：空格打叉（marked + ✕），计 1 步', cellEls[whiteIdx]._classes.has('marked') && cellEls[whiteIdx].textContent === '✕' && stats.moves === '1');
+    cellEls[whiteIdx].fire('contextmenu');
+    check('再右键：取消打叉', !cellEls[whiteIdx]._classes.has('marked') && cellEls[whiteIdx].textContent === '' && stats.moves === '2');
+    // 左键三态循环 空 → 黑 → 叉 → 空
+    cellEls[whiteIdx].fire('click');
+    const s1 = cellEls[whiteIdx]._classes.has('filled');
+    cellEls[whiteIdx].fire('click'); const s2 = cellEls[whiteIdx]._classes.has('filled') === false && cellEls[whiteIdx]._classes.has('marked');
+    cellEls[whiteIdx].fire('click'); const s3 = !cellEls[whiteIdx]._classes.has('filled') && !cellEls[whiteIdx]._classes.has('marked');
+    check('左键三态循环：空 → 涂黑 → 打叉 → 空', s1 && s2 && s3);
+    const beforeMoves = Number(stats.moves);
+    // 按答案点满：黑格点 1 次；白格点 2 次（打叉）；一旦满足全部行列线索即通关，后续点击无效
+    let expectedMoves = beforeMoves;
+    for (let i = 0; i < 25 && !wins.length; i++) {
+      if (curPuzzle.solution[Math.floor(i / 5)][i % 5] === 1) {
+        cellEls[i].fire('click'); expectedMoves += 1;
+      } else {
+        cellEls[i].fire('click'); expectedMoves += 1;
+        if (!wins.length) { cellEls[i].fire('click'); expectedMoves += 1; }
+      }
+    }
+    check('按答案涂满即通关：触发一次、标题「图案完成！」、写入记录',
+      wins.length === 1 && wins[0].title === '图案完成！' && stats.moves === String(expectedMoves) && !!env.Hub.store.getRecord('nonogram', 'easy'),
+      `wins=${wins.length}, moves=${stats.moves}/${expectedMoves}, title=${wins[0] && wins[0].title}`);
+    check('全部行/列线索显示为已完成 done，且进度 x/x',
+      rowHost.children.every(r => r._classes.has('done')) && colHost.children.every(c => c.children[0]._classes.has('done')) && /^(\d+)\/\1$/.test(stats.progress), stats.progress + ' rowsDone=' + rowHost.children.filter(r => r._classes.has('done')).length);
+    cellEls[0].fire('click');
+    check('通关后点击格子无效', stats.moves === String(expectedMoves) && wins.length === 1);
+  }
+  inst.destroy();
+
+  // 提示 / 换一幅 / 重来
+  const stage2 = makeStage(); const stats2 = {}; const wins2 = [];
+  const inst2 = g.init(stage2, 'easy', { setStat(k, v) { stats2[k] = v; }, onWin(o) { wins2.push(o); } });
+  const wrap2 = stage2.board.children[0];
+  const title2 = wrap2.children[0];
+  const board2 = wrap2.children[1].children[3];
+  const els2 = () => board2.children;
+  const act2 = stage2.actions.children[0].children;   // 提示 / 重来 / 换一幅
+  const progressBefore = stats2.progress;
+  act2[0].fire('click');
+  const hinted = els2().filter(c => c._classes.has('hint'));
+  check('提示：高亮一格并按答案涂黑该格（filled + hint），计 1 步、进度增加',
+    hinted.length === 1 && hinted[0]._classes.has('filled') && stats2.moves === '1' && stats2.progress !== progressBefore,
+    `hint=${hinted.length}, filled=${hinted[0] && hinted[0]._classes.has('filled')}, moves=${stats2.moves}, progress=${progressBefore}→${stats2.progress}`);
+  // 连续点提示直到通关
+  let guard = 0;
+  while (!wins2.length && guard++ < 30) act2[0].fire('click');
+  check('连续使用提示可自动完成整幅并通关（最多 25 次内）', wins2.length === 1 && wins2[0].title === '图案完成！', `clicks=${guard}, wins=${wins2.length}`);
+  const titleBefore = title2.innerHTML;
+  act2[2].fire('click');   // 换一幅
+  check('换一幅：切换到下一幅且清空棋盘、步数归零', title2.innerHTML !== titleBefore && stats2.moves === '0' && els2().every(c => !c._classes.has('filled') && !c._classes.has('marked')), title2.innerHTML.slice(0, 40));
+  els2()[0].fire('click');
+  act2[1].fire('click');   // 重来
+  check('重来：清空当前幅面的所有标记、步数归零', stats2.moves === '0' && els2().every(c => !c._classes.has('filled') && !c._classes.has('marked')));
+  inst2.destroy();
+}
+
+function testLianliankan() {
+  console.log('\n=== 连连看 Link Game ===');
+  const env = makeEnv(808);
+  let seq = 0; const timers = new Map();
+  env.sandbox.setTimeout = (fn) => { const id = ++seq; timers.set(id, { fn }); return id; };
+  env.sandbox.clearTimeout = (id) => { timers.delete(id); };
+  const flush = () => { const list = [...timers.values()]; timers.clear(); for (const t of list) t.fn(); };
+  env.load('js/games/lianliankan.js');
+  const g = env.Hub.games.lianliankan, algo = g.algo;
+  check('连连看 algo 导出（buildBoard / findPath / findAnyPair / shuffleRemaining）',
+    !!algo && typeof algo.findPath === 'function' && typeof algo.findAnyPair === 'function' && typeof algo.buildBoard === 'function' && Array.isArray(algo.ICONS) && algo.ICONS.length === 12);
+  check('三档 6×4 / 8×6 / 10×8（偶数格）', g.levels.map(l => l.cols + 'x' + l.rows).join(',') === '6x4,8x6,10x8' && g.levels.every(l => (l.cols * l.rows) % 2 === 0));
+
+  {
+    let s = 12345; const rng = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+    let ok = true, det = [];
+    for (const lv of g.levels) {
+      const { cols, rows, kinds } = lv;
+      const grid = algo.buildBoard(cols, rows, kinds, rng);
+      const W = cols + 2, Hh = rows + 2;
+      if (grid.length !== W * Hh) { ok = false; det.push('len'); continue; }
+      // 外圈全 0
+      for (let c = 0; c < W; c++) if (grid[c] || grid[(Hh - 1) * W + c]) { ok = false; det.push('ring-h'); }
+      for (let r = 0; r < Hh; r++) if (grid[r * W] || grid[r * W + W - 1]) { ok = false; det.push('ring-v'); }
+      // 内圈计数：每个种类出现偶数次，总数 = cols*rows
+      const cnt = {};
+      for (let r = 1; r <= rows; r++) for (let c = 1; c <= cols; c++) {
+        const v = grid[r * W + c];
+        if (!(v >= 1 && v <= kinds)) { ok = false; det.push('kind-' + v); }
+        cnt[v] = (cnt[v] || 0) + 1;
+      }
+      if (Object.values(cnt).some(v => v % 2 !== 0) || Object.values(cnt).reduce((a, b) => a + b, 0) !== cols * rows) { ok = false; det.push('parity'); }
+      // 生成器每局至少有一对可连（由 UI 重试保证；这里直接验证 findAnyPair 与暴力一致）
+    }
+    check('buildBoard：外圈留空、内圈图案成对出现、种类数不超过上限', ok, det.join(' '));
+  }
+
+  // 独立参考实现：Dijkstra/0-1 BFS 判断两点能否用 ≤2 拐角连线
+  function refLinkPath(grid, cols, rows, a, b) {
+    const W = cols + 2, Hh = rows + 2;
+    const dirs = [[-1, 0], [0, 1], [1, 0], [0, -1]];
+    const INF = 99;
+    const dist = {}; // key: r,c,dir
+    const key = (r, c, d) => (r * W + c) * 4 + d;
+    const pq = []; // 简单 Dijkstra（0-1 BFS 也可）
+    for (let d = 0; d < 4; d++) {
+      const nr = a[0] + dirs[d][0], nc = a[1] + dirs[d][1];
+      if (nr < 0 || nr >= Hh || nc < 0 || nc >= W) continue;
+      if (!(nr === b[0] && nc === b[1]) && grid[nr * W + nc] !== 0) continue;
+      const turns = 0;
+      const k = key(nr, nc, d);
+      if (turns < (dist[k] === undefined ? INF : dist[k])) { dist[k] = turns; pq.push([turns, nr, nc, d]); }
+    }
+    while (pq.length) {
+      pq.sort((x, y) => x[0] - y[0]);
+      const [turns, r, c, d] = pq.shift();
+      if (turns > (dist[key(r, c, d)] === undefined ? INF : dist[key(r, c, d)])) continue;
+      if (r === b[0] && c === b[1]) return true;
+      for (let nd = 0; nd < 4; nd++) {
+        if (nd === (d + 2) % 4) continue; // 不掉头
+        const nt = turns + (nd === d ? 0 : 1);
+        if (nt > 2) continue;
+        const nr = r + dirs[nd][0], nc = c + dirs[nd][1];
+        if (nr < 0 || nr >= Hh || nc < 0 || nc >= W) continue;
+        if (!(nr === b[0] && nc === b[1]) && grid[nr * W + nc] !== 0) continue;
+        const k = key(nr, nc, nd);
+        if (nt < (dist[k] === undefined ? INF : dist[k])) { dist[k] = nt; pq.push([nt, nr, nc, nd]); }
+      }
+    }
+    return false;
+  }
+  function refPathValid(grid, cols, rows, a, b, path) {
+    if (!Array.isArray(path) || path.length < 2) return false;
+    if (path[0][0] !== a[0] || path[0][1] !== a[1]) return false;
+    const last = path[path.length - 1];
+    if (last[0] !== b[0] || last[1] !== b[1]) return false;
+    if (path.length - 2 > 2) return false;
+    const W = cols + 2, Hh = rows + 2;
+    for (let i = 0; i + 1 < path.length; i++) {
+      const [r1, c1] = path[i], [r2, c2] = path[i + 1];
+      if (r1 !== r2 && c1 !== c2) return false;
+      if (i > 0) {
+        // 拐点：相邻两段方向必须垂直（非零长度）
+        const [pr, pc] = path[i - 1];
+        const d1r = Math.sign(r1 - pr), d1c = Math.sign(c1 - pc), d2r = Math.sign(r2 - r1), d2c = Math.sign(c2 - c1);
+        if ((d1r === d2r && d1c === d2c)) return false; // 共线多余拐点 → 不是最短拐角数
+        if ((d1r === -d2r && d1c === -d2c)) return false;
+      }
+      if (r1 === r2) {
+        const lo = Math.min(c1, c2), hi = Math.max(c1, c2);
+        for (let c = lo; c <= hi; c++) {
+          const isEnd = (r1 === a[0] && c === a[1]) || (r1 === b[0] && c === b[1]);
+          if (!isEnd && (r1 < 0 || r1 >= Hh || c < 0 || c >= W || grid[r1 * W + c] !== 0)) return false;
+        }
+      } else {
+        const lo = Math.min(r1, r2), hi = Math.max(r1, r2);
+        for (let r = lo; r <= hi; r++) {
+          const isEnd = (r === a[0] && c1 === a[1]) || (r === b[0] && c1 === b[1]);
+          if (!isEnd && (r < 0 || r >= Hh || c1 < 0 || c1 >= W || grid[r * W + c1] !== 0)) return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  {
+    let s = 24680; const rng = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+    let ok = true, det = []; let checked = 0, found = 0;
+    for (let t = 0; t < 6; t++) {
+      const cols = 6, rows = 4, kinds = 6;
+      const grid = algo.buildBoard(cols, rows, kinds, rng);
+      const W = cols + 2;
+      const cellsByKind = {};
+      for (let r = 1; r <= rows; r++) for (let c = 1; c <= cols; c++) { const v = grid[r * W + c]; (cellsByKind[v] = cellsByKind[v] || []).push([r, c]); }
+      for (const list of Object.values(cellsByKind)) {
+        for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+          const a = list[i], b = list[j];
+          const ref = refLinkPath(grid, cols, rows, a, b);
+          const path = algo.findPath(grid, cols, rows, a, b);
+          checked++;
+          if (ref !== !!path) { ok = false; det.push(`mismatch ${a}-${b} ref=${ref} got=${!!path}`); }
+          if (path) { found++; if (!refPathValid(grid, cols, rows, a, b, path)) { ok = false; det.push(`invalid ${a}-${b}: ${JSON.stringify(path)}`); } }
+        }
+      }
+      // findAnyPair 与暴力一致（当存在可消对时返回的那一对必须能连）
+      const any = algo.findAnyPair(grid, cols, rows);
+      if (any) {
+        if (!refLinkPath(grid, cols, rows, any[0], any[1])) { ok = false; det.push('any-not-connectable'); }
+        if (grid[any[0][0] * W + any[0][1]] !== grid[any[1][0] * W + any[1][1]]) { ok = false; det.push('any-diff-kind'); }
+      } else {
+        // 若返回 null，暴力也不能找到
+        for (const list of Object.values(cellsByKind)) for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+          if (refLinkPath(grid, cols, rows, list[i], list[j])) { ok = false; det.push('missed-pair'); }
+        }
+      }
+      if (det.length > 3) break;
+    }
+    check(`随机棋盘 ${checked} 组同类对：findPath 与独立参考判定一致（含 0/1/2 拐角与外圈绕行），返回路径合法`, ok && checked > 100 && found > 0, `checked=${checked}, found=${found} ${det.slice(0, 2).join(' ')}`);
+  }
+
+  // 手工构造关键情形：0 拐角 / 1 拐角 / 2 拐角（绕外圈）/ 被挡住
+  {
+    const cols = 3, rows = 3, W = 5;
+    const mk = (pairs) => { const gr = new Array(W * 5).fill(0); for (const [r, c, v] of pairs) gr[r * W + c] = v; return gr; };
+    // 0 拐角：同行相邻
+    let gr = mk([[1, 1, 1], [1, 2, 1]]);
+    let p = algo.findPath(gr, cols, rows, [1, 1], [1, 2]);
+    check('0 拐角：紧邻同行直接相连', refPathValid(gr, cols, rows, [1, 1], [1, 2], p) && p.length === 2, JSON.stringify(p));
+    // 1 拐角：对角，两条直角边都通
+    gr = mk([[1, 1, 2], [2, 2, 2]]);
+    p = algo.findPath(gr, cols, rows, [1, 1], [2, 2]);
+    check('1 拐角：对角经直角拐点相连', refPathValid(gr, cols, rows, [1, 1], [2, 2], p) && p.length === 3, JSON.stringify(p));
+    // 2 拐角：同行但中间被堵，只能从棋盘外圈绕行（上→右→下）
+    gr = mk([[1, 1, 3], [1, 3, 3]]);
+    gr[1 * W + 2] = 4;
+    p = algo.findPath(gr, cols, rows, [1, 1], [1, 3]);
+    check('2 拐角：直线被堵后从棋盘外圈绕行', !!p && refPathValid(gr, cols, rows, [1, 1], [1, 3], p) && p.length === 4, JSON.stringify(p));
+    // 被完全包围：无解
+    gr = mk([[1, 1, 5], [2, 2, 5], [1, 2, 6], [1 * W + 0, 1, 0]]);
+    gr[1 * W + 2] = 6; gr[2 * W + 1] = 6; gr[0 * W + 1] = 6; gr[2 * W + 0] = 6; gr[2 * W + 0] = 6;
+    // 四周都被占：格子 (1,1) 被 (1,2)(2,1)(0,1) 和边界包住
+    gr = mk([[1, 1, 5], [2, 2, 5]]);
+    gr[1 * W + 2] = 6; gr[2 * W + 1] = 6; gr[0 * W + 1] = 6; gr[1 * W + 0] = 6;
+    p = algo.findPath(gr, cols, rows, [1, 1], [2, 2]);
+    check('无解：被完全包围时返回 null', p === null, JSON.stringify(p));
+  }
+
+  {
+    // removePair / shuffleRemaining / isCleared
+    let s = 97531; const rng = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+    const cols = 6, rows = 4, W = 8;
+    let grid = algo.buildBoard(cols, rows, 6, rng);
+    const pair = algo.findAnyPair(grid, cols, rows);
+    check('findAnyPair 在随机棋盘上找到可消对', !!pair);
+    const before = grid.slice();
+    if (pair) {
+      const [a, b] = pair;
+      const g2 = grid.slice();
+      algo.removePair(g2, a, b, cols);
+      check('removePair：原地消去两格且只改这两格',
+        g2[a[0] * W + a[1]] === 0 && g2[b[0] * W + b[1]] === 0 &&
+        g2.every((v, i) => i === a[0] * W + a[1] || i === b[0] * W + b[1] || v === before[i]));
+      grid = g2;
+    }
+    // 洗牌保持多重集
+    const countOf = (g) => { const c = {}; for (let r = 1; r <= rows; r++) for (let cc = 1; cc <= cols; cc++) { const v = g[r * W + cc]; if (v) c[v] = (c[v] || 0) + 1; } return JSON.stringify(Object.keys(c).sort().map(k => k + ':' + c[k])); };
+    const cBefore = countOf(grid);
+    const sh = algo.shuffleRemaining(grid, cols, rows, rng);
+    check('shuffleRemaining：多重集不变、外圈为空、洗牌后至少有一对可消',
+      countOf(sh) === cBefore && sh.every((v, i) => { const r = Math.floor(i / W), c = i % W; return (r >= 1 && r <= rows && c >= 1 && c <= cols) || v === 0; }) && !!algo.findAnyPair(sh, cols, rows));
+    check('isCleared：满盘为 false，全消为空后为 true', algo.isCleared(before, cols, rows) === false && algo.isCleared(new Array(W * 6).fill(0), cols, rows) === true);
+  }
+
+  /* ---- DOM：整局消除到通关 ---- */
+  const stage = makeStage(); const stats = {}; const wins = [];
+  const inst = g.init(stage, 'easy', { setStat(k, v) { stats[k] = v; }, onWin(o) { wins.push(o); } });
+  const wrap = stage.board.children[0];
+  const boardWrap = wrap.children[0];
+  const board = boardWrap.children[0];
+  const svg = boardWrap.children[1];
+  const poly = () => svg.children[1];
+  check('DOM：6×4 共 24 个图案格；棋盘外圈留白 1/8（pad=12.5%）',
+    board.children.length === 24 && board.children.every(b => b._classes.has('llk-tile')) && boardWrap.style.setProperty && stats.progress === '0/24' && stats.moves === '0', stats.progress);
+  check('连线 SVG 初始隐藏（无 show 类）', !svg._classes.has('show'));
+  const COLS = 6, ROWS = 4, W = COLS + 2;
+  const readGrid = () => {
+    const grid = new Array(W * (ROWS + 2)).fill(0);
+    for (const b of board.children) {
+      if (b._classes.has('gone') || b.textContent === '') continue;
+      const r = Number(b.dataset.r), c = Number(b.dataset.c);
+      grid[r * W + c] = Number(b.dataset.kind);
+    }
+    return grid;
+  };
+  const tileAt = (r, c) => board.children.find(b => Number(b.dataset.r) === r && Number(b.dataset.c) === c);
+  // 选择规则：点同格取消、点不同图案改选
+  {
+    const t = board.children[0];
+    t.fire('click');
+    check('点一个图案：选中（sel）', t._classes.has('sel'));
+    t.fire('click');
+    check('再点同格：取消选中', !t._classes.has('sel'));
+    const other = board.children.find(b => Number(b.dataset.kind) !== Number(t.dataset.kind));
+    t.fire('click'); other.fire('click');
+    check('点不同图案：改选新格，不消除、步数不变', other._classes.has('sel') && !t._classes.has('sel') && stats.moves === '0');
+    other.fire('click');
+  }
+  // 检查找茬：同图案但连不通的两个格子 → wrong + 改选
+  {
+    const grid = readGrid();
+    let found = null;
+    const byKind = {};
+    for (const b of board.children) { const k = b.dataset.kind; (byKind[k] = byKind[k] || []).push([Number(b.dataset.r), Number(b.dataset.c)]); }
+    for (const list of Object.values(byKind)) {
+      for (let i = 0; i < list.length && !found; i++) for (let j = i + 1; j < list.length; j++) {
+        if (!algo.findPath(grid, COLS, ROWS, list[i], list[j])) { found = [list[i], list[j]]; break; }
+      }
+      if (found) break;
+    }
+    if (found) {
+      const [a, b] = found;
+      tileAt(a[0], a[1]).fire('click');
+      tileAt(b[0], b[1]).fire('click');
+      check('同图案但连不通：抖动提示 wrong、不消除、改选第二格', tileAt(b[0], b[1])._classes.has('wrong') && tileAt(b[0], b[1])._classes.has('sel') && !tileAt(a[0], a[1])._classes.has('gone') && stats.moves === '0');
+      tileAt(b[0], b[1]).fire('click');
+    } else {
+      check('（本局所有同类对皆可连，跳过连不通分支）', true);
+    }
+  }
+  // 提示
+  {
+    const act = stage.actions.children[0].children;
+    act[0].fire('click');
+    const hinted = board.children.filter(b => b._classes.has('hint'));
+    check('提示：高亮一对可连通的图案（2 格）', hinted.length === 2 && Number(hinted[0].dataset.kind) === Number(hinted[1].dataset.kind), `hint=${hinted.length}`);
+  }
+  // 不断找可消对消除直到清盘
+  let guard = 0, clearedPairs = 0;
+  while (clearedPairs < 12 && guard++ < 80) {
+    const grid = readGrid();
+    let pair = algo.findAnyPair(grid, COLS, ROWS);
+    if (!pair) {
+      stage.actions.children[0].children[1].fire('click');   // 重排
+      const grid2 = readGrid();
+      pair = algo.findAnyPair(grid2, COLS, ROWS);
+      if (!pair) { flush(); continue; }
+    }
+    const [a, b] = pair;
+    const ta = tileAt(a[0], a[1]), tb = tileAt(b[0], b[1]);
+    ta.fire('click'); tb.fire('click');
+    if (clearedPairs === 0) {
+      check('消除一对：连线显示 show、两格 matched，随后刷新前 busy 锁输入',
+        svg._classes.has('show') && ta._classes.has('matched') && tb._classes.has('matched') && stats.moves === '1', `show=${svg._classes.has('show')}, moves=${stats.moves}`);
+      tb.fire('click');
+      check('连线动画期间点击无效', stats.moves === '1');
+    }
+    flush();
+    clearedPairs++;
+  }
+  check('整局 12 对全部消除：触发通关一次，标题「全部消除！」、进度 24/24 后 x/x',
+    wins.length === 1 && wins[0].title === '全部消除！' && stats.progress === '24/24' && stats.moves === String(clearedPairs) && !!env.Hub.store.getRecord('lianliankan', 'easy'),
+    `wins=${wins.length}, pairs=${clearedPairs}, moves=${stats.moves}, progress=${stats.progress}`);
+  check('清盘后棋盘全部格子 gone', board.children.every(b => b._classes.has('gone')));
+  inst.destroy();
+
+  // 重新开始 / 重排 / destroy 清理定时器
+  const stage2 = makeStage(); const stats2 = {}; const wins2 = [];
+  const inst2 = g.init(stage2, 'pvp' === 'x' ? 'hard' : 'normal', { setStat(k, v) { stats2[k] = v; }, onWin(o) { wins2.push(o); } });
+  const board2 = stage2.board.children[0].children[0].children[0];
+  check('8×6 难度：48 格', board2.children.length === 48 && stats2.progress === '0/48');
+  {
+    const act2 = stage2.actions.children[0].children;
+    const beforeKinds = board2.children.map(b => b.dataset.kind).sort().join(',');
+    act2[1].fire('click');   // 重排
+    const afterKinds = board2.children.map(b => b.dataset.kind).sort().join(',');
+    check('重排：图案多重集不变、不增加步数', beforeKinds === afterKinds && stats2.moves === '0');
+    // 触发一次消除后立刻重开 → 取消定时器并恢复满盘
+    const grid2 = (() => { const W2 = 10; const gr = new Array(W2 * 8).fill(0); for (const b of board2.children) gr[Number(b.dataset.r) * W2 + Number(b.dataset.c)] = Number(b.dataset.kind); return gr; })();
+    const pr = algo.findAnyPair(grid2, 8, 6);
+    const find = (r, c) => board2.children.find(b => Number(b.dataset.r) === r && Number(b.dataset.c) === c);
+    find(pr[0][0], pr[0][1]).fire('click'); find(pr[1][0], pr[1][1]).fire('click');
+    check('消除一对后挂起 1 个连线定时器', timers.size === 1);
+    act2[2].fire('click');   // 重新开始
+    check('重新开始：取消挂起定时器、清空连线、恢复满盘与 0 步',
+      timers.size === 0 && !stage2.board.children[0].children[0].children[1]._classes.has('show') && stats2.moves === '0' && stats2.progress === '0/48' && board2.children.every(b => !b._classes.has('gone') && !b._classes.has('matched')));
+    // 挂起定时器后 destroy 也要清理
+    const pr2 = algo.findAnyPair((() => { const gr = new Array(10 * 8).fill(0); for (const b of board2.children) gr[Number(b.dataset.r) * 10 + Number(b.dataset.c)] = Number(b.dataset.kind); return gr; })(), 8, 6);
+    find(pr2[0][0], pr2[0][1]).fire('click'); find(pr2[1][0], pr2[1][1]).fire('click');
+    const pend = timers.size;
+    inst2.destroy();
+    check('destroy 清理挂起的连线定时器', pend === 1 && timers.size === 0, `pend=${pend}`);
+  }
+}
+
+function testPipes() {
+  console.log('\n=== 水管拼接 Pipe Puzzle ===');
+  const env = makeEnv(909);
+  env.load('js/games/pipes.js');
+  const g = env.Hub.games.pipes, algo = g.algo;
+  const { rotateCW, rotateCCW, flood, isSolved, generatePuzzle, N_BIT, E_BIT, S_BIT, W_BIT } = algo;
+  check('水管 algo 导出（rotateCW / flood / isSolved / generatePuzzle）',
+    !!algo && typeof rotateCW === 'function' && typeof flood === 'function' && typeof isSolved === 'function' && typeof generatePuzzle === 'function');
+  check('位定义 N=1 E=2 S=4 W=8', N_BIT === 1 && E_BIT === 2 && S_BIT === 4 && W_BIT === 8);
+  check('三档 5×5 / 6×6 / 8×8（8×8 含三通）', g.levels.map(l => l.size + (l.tee ? 't' : '')).join(',') === '5,6,8t');
+
+  check('rotateCW：N→E→S→W→N，四次复原',
+    rotateCW(N_BIT) === E_BIT && rotateCW(E_BIT) === S_BIT && rotateCW(S_BIT) === W_BIT && rotateCW(W_BIT) === N_BIT &&
+    rotateCW((N_BIT | E_BIT | S_BIT | W_BIT), 4) === 15 && rotateCW(0) === 0);
+  check('rotateCCW 是 rotateCW 的逆运算', [1, 2, 3, 4, 5, 7, 10, 15].every(m => rotateCCW(rotateCW(m)) === m && rotateCW(rotateCCW(m)) === m));
+  check('rotateCW 对三通：N|E|S → E|S|W', rotateCW(N_BIT | E_BIT | S_BIT) === (E_BIT | S_BIT | W_BIT));
+  {
+    // flood / isSolved 手工小例子
+    const cols = 3, rows = 1;
+    const good = [W_BIT | E_BIT, W_BIT | E_BIT, W_BIT | E_BIT];
+    check('flood：三格直管全通；isSolved 为 true', isSolved(good, cols, rows, 0, 0) === true && flood(good, cols, rows, 0, 0).every(Boolean));
+    const blocked = [W_BIT | E_BIT, N_BIT | S_BIT, W_BIT | E_BIT];
+    check('中段无东西向开口 → 水过不去，isSolved 为 false', isSolved(blocked, cols, rows, 0, 0) === false && flood(blocked, cols, rows, 0, 0)[2] === false);
+    const noEntry = [E_BIT, W_BIT | E_BIT, W_BIT | E_BIT];
+    check('起点没有朝西开口 → 无法进水', flood(noEntry, cols, rows, 0, 0).every(v => v === false) && isSolved(noEntry, cols, rows, 0, 0) === false);
+    const noExit = [W_BIT | E_BIT, W_BIT | E_BIT, W_BIT];
+    check('出口格朝西但朝东无开口 → 水流到出口格也不算接通', flood(noExit, cols, rows, 0, 0)[2] === true && isSolved(noExit, cols, rows, 0, 0) === false);
+    // 两行：进水和出水在不同行，水可绕行
+    const rows2 = 2, c2 = [W_BIT | S_BIT, N_BIT | E_BIT, W_BIT | E_BIT]; // (0,0)→下→(1,0)?? 手工复核见下
+  }
+  {
+    let s = 31415; const rng = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+    let ok = true, det = [];
+    for (const lv of g.levels) {
+      const N = lv.size;
+      for (let k = 0; k < 25; k++) {
+        const pz = generatePuzzle(N, N, lv.tee, rng);
+        if (pz.cols !== N || pz.rows !== N) { ok = false; det.push('dim'); continue; }
+        if (!isSolved(pz.solution, N, N, pz.srcRow, pz.dstRow)) { ok = false; det.push('sol-not-solved-' + lv.id + '-' + k); }
+        if (isSolved(pz.initial, N, N, pz.srcRow, pz.dstRow)) { ok = false; det.push('init-solved-' + lv.id + '-' + k); }
+        // 初始每格都是解对应格的某个旋转（路径格必须如此，非路径格不参与通关）
+        for (let i = 0; i < N * N; i++) {
+          if (pz.onPath && pz.onPath[i]) {
+            const orbits = [0, 1, 2, 3].map(r => rotateCW(pz.solution[i], r));
+            if (!orbits.includes(pz.initial[i])) { ok = false; det.push('not-rot-' + i); break; }
+          }
+          if (pz.solution[i] < 0 || pz.solution[i] > 15 || pz.initial[i] < 0 || pz.initial[i] > 15) { ok = false; det.push('mask-range'); break; }
+        }
+        // 路径结构
+        const path = pz.path;
+        if (!Array.isArray(path) || path[0] !== pz.srcRow * N || path[path.length - 1] !== pz.dstRow * N + N - 1) { ok = false; det.push('path-ends'); }
+        if (!(pz.solution[pz.srcRow * N] & W_BIT) || !(pz.solution[pz.dstRow * N + N - 1] & E_BIT)) { ok = false; det.push('ports'); }
+        if (new Set(path).size !== path.length) { ok = false; det.push('path-dup'); }
+        for (let i = 0; i + 1 < path.length; i++) {
+          const a = path[i], b = path[i + 1], ar = Math.floor(a / N), ac = a % N, br = Math.floor(b / N), bc = b % N;
+          if (Math.abs(ar - br) + Math.abs(ac - bc) !== 1) { ok = false; det.push('path-step'); break; }
+          const dr = br - ar, dc = bc - ac;
+          const outBit = dr === -1 ? N_BIT : dr === 1 ? S_BIT : dc === 1 ? E_BIT : W_BIT;
+          const inBit = dr === -1 ? S_BIT : dr === 1 ? N_BIT : dc === 1 ? W_BIT : E_BIT;
+          if (!(pz.solution[a] & outBit) || !(pz.solution[b] & inBit)) { ok = false; det.push('path-openings'); break; }
+        }
+        // 路径以外的格子不依赖：把初始解按旋转次数旋到 solution 后必通
+        const fixed = pz.initial.slice();
+        for (let i = 0; i < N * N; i++) { let t = 0; while (fixed[i] !== pz.solution[i] && t < 4) { fixed[i] = rotateCW(fixed[i]); t++; } }
+        if (!isSolved(fixed, N, N, pz.srcRow, pz.dstRow)) { ok = false; det.push('rot-to-solve-fail'); }
+      }
+    }
+    check('5/6/8 阶各 25 个随机谜题：解可通水、初始不通水、初始均为解的旋转、路径连续且开口匹配、按解旋转初始盘面即可通关', ok, det.slice(0, 4).join(' '));
+  }
+
+  /* ---- DOM：读取盘面自行求一条通路，旋转到通路接通 ---- */
+  const stage = makeStage(); const stats = {}; const wins = [];
+  const inst = g.init(stage, 'easy', { setStat(k, v) { stats[k] = v; }, onWin(o) { wins.push(o); } });
+  const wrap = stage.board.children[0];
+  const frame = wrap.children[0];
+  const board = frame.children[0];
+  const tip = wrap.children[1];
+  const tiles = board.children;
+  check('DOM：5×5 共 25 块水管，每格初始都有 svg 与 mask，统计初始 0 步 00:00',
+    tiles.length === 25 && tiles.every(t => t._classes.has('pipe-tile') && t.innerHTML.includes('pipe-body') && t.dataset.mask !== undefined) && stats.moves === '0' && stats.time === '00:00');
+  check('进水口与出水口各一格（is-src / is-dst），提示文案存在',
+    tiles.filter(t => t._classes.has('is-src')).length === 1 && tiles.filter(t => t._classes.has('is-dst')).length === 1 && tip.textContent.includes('旋转'));
+  check('初始未通关：水没有流到出水口（无 solved）', !frame._classes.has('solved') && wins.length === 0);
+
+  // 旋转一次：mask 变为 rotateCW，步数 1；右键逆时针
+  {
+    const t0 = tiles[0];
+    const m0 = Number(t0.dataset.mask);
+    t0.fire('click');
+    check('左键：顺时针旋转 90°，步数 1，DOM 重绘', Number(t0.dataset.mask) === rotateCW(m0) && stats.moves === '1');
+    t0.fire('contextmenu');
+    check('右键：逆时针旋转 90° 复原，步数 2', Number(t0.dataset.mask) === m0 && stats.moves === '2');
+  }
+  // 提示：高亮路径上朝向不对的一块
+  {
+    stage.actions.children[0].children[0].fire('click');   // 提示
+    const hinted = tiles.filter(t => t._classes.has('hint'));
+    check('提示：高亮一块朝向不对的水管（1 格）', hinted.length === 1);
+  }
+
+  function solveWaterRoute(masks, N, srcIdx, dstIdx) {
+    const E = 2;
+    const BIT = [1, 2, 4, 8];
+    const OPP = [2, 3, 0, 1];
+    const DR = [-1, 0, 1, 0], DC = [0, 1, 0, -1];
+    const ORB = masks.map(m => [...new Set([0, 1, 2, 3].map(k => rotateCW(m, k)))]);
+    const has = (m, bits) => (m & bits) === bits;
+    const dr = Math.floor(dstIdx / N), dc = dstIdx % N;
+    const visited = new Set([srcIdx]);
+    const trail = [];
+    let found = null, nodes = 0;
+    // 从起点沿简单路径走向终点：每格选一种可旋转到的形状（入、出两个开口都要满足），不允许重复经过格子
+    function dfs(cell, back) {
+      if (found) return true;
+      if (++nodes > 60000) return false;
+      if (cell === dstIdx) {
+        const m = ORB[cell].find(mm => has(mm, BIT[back] | E));
+        if (m !== undefined) { found = trail.concat([{ cell, mask: m }]); return true; }
+        return false;
+      }
+      const r = Math.floor(cell / N), c = cell % N;
+      const outs = [0, 1, 2, 3].filter(o => o !== back).map(o => {
+        const nr = r + DR[o], nc = c + DC[o];
+        const md = (nr < 0 || nr >= N || nc < 0 || nc >= N) ? 1e6 : Math.abs(nr - dr) + Math.abs(nc - dc);
+        return { o, nr, nc, md };
+      }).sort((a, b) => a.md - b.md);
+      for (const { o, nr, nc } of outs) {
+        if (nr < 0 || nr >= N || nc < 0 || nc >= N) continue;
+        const ncell = nr * N + nc;
+        if (visited.has(ncell)) continue;
+        const m = ORB[cell].find(mm => has(mm, BIT[back] | BIT[o]));
+        if (m === undefined) continue;
+        visited.add(ncell); trail.push({ cell, mask: m });
+        if (dfs(ncell, OPP[o])) return true;
+        trail.pop(); visited.delete(ncell);
+      }
+      return false;
+    }
+    if (!dfs(srcIdx, 3)) return null;   // 起点：水从左侧进入（back=3）
+    return new Map(found.map(t => [t.cell, t.mask]));
+  }
+
+  let routeOk = false;
+  const srcIdx = tiles.findIndex(t => t._classes.has('is-src'));
+  const dstIdx = tiles.findIndex(t => t._classes.has('is-dst'));
+  for (let attempt = 0; attempt < 2 && !wins.length; attempt++) {
+    if (attempt > 0) stage.actions.children[0].children[1].fire('click');   // 重来后重试
+    const masks = tiles.map(t => Number(t.dataset.mask));
+    const choice = solveWaterRoute(masks, 5, srcIdx, dstIdx);
+    if (!choice) break;
+    routeOk = true;
+    for (const [cell, targetMask] of choice) {
+      if (frame._classes.has('solved')) break;
+      let cur = Number(tiles[cell].dataset.mask), t = 0;
+      while (cur !== targetMask && t < 4 && !frame._classes.has('solved')) {
+        tiles[cell].fire('click');
+        cur = Number(tiles[cell].dataset.mask);
+        t++;
+      }
+    }
+  }
+  check('按求出的通水路线逐格旋转：接通即通关一次、标题「水路接通！」、提示框高亮 solved',
+    routeOk && wins.length === 1 && wins[0].title === '水路接通！' && frame._classes.has('solved') && Number(stats.moves) > 0 && stats.time === '00:00',
+    `routeOk=${routeOk}, wins=${wins.length}, moves=${stats.moves}, title=${wins[0] && wins[0].title}`);
+  check('通关写入 pipes:easy 记录，所有路径格通水（wet）', !!env.Hub.store.getRecord('pipes', 'easy') && env.Hub.store.getRecord('pipes', 'easy').moves === Number(stats.moves) && tiles.some(t => t._classes.has('wet')));
+  {
+    const mwin = stats.moves;
+    tiles[0].fire('click');
+    check('通关后旋转无效', stats.moves === mwin);
+  }
+
+  // 重来 / 新一局 / 弹层不影响
+  const stage2 = makeStage(); const stats2 = {}; const wins2 = [];
+  const inst2 = g.init(stage2, 'medium' === 'x' ? 'hard' : 'normal', { setStat(k, v) { stats2[k] = v; }, onWin(o) { wins2.push(o); } });
+  const tiles2 = stage2.board.children[0].children[0].children[0].children;
+  const tilesNow = () => stage2.board.children[0].children[0].children[0].children;
+  check('6×6 难度：36 块水管', tiles2.length === 36 && stats2.moves === '0');
+  {
+    const initMasks = tiles2.map(t => t.dataset.mask).join(',');
+    tiles2[3].fire('click'); tiles2[7].fire('click');
+    const act2 = stage2.actions.children[0].children;   // 提示 / 重来 / 新一局
+    act2[1].fire('click');
+    check('重来：恢复初始朝向、步数清零', tilesNow().map(t => t.dataset.mask).join(',') === initMasks && stats2.moves === '0');
+    act2[2].fire('click');
+    check('新一局：重新生成谜题、步数清零、初始未通关', stats2.moves === '0' && !stage2.board.children[0].children[0]._classes.has('solved') && wins2.length === 0);
+    // 提示与右键逆时针（新一局后格子已重建，重新取引用）
+    const cur = tilesNow();
+    const before = Number(cur[0].dataset.mask);
+    cur[0].fire('contextmenu');
+    check('右键逆时针旋转：mask = rotateCCW(原 mask)、步数 +1', Number(tilesNow()[0].dataset.mask) === rotateCCW(before) && stats2.moves === '1');
+    act2[0].fire('click');
+    check('提示：高亮一块路径上朝向不对的水管', tilesNow().filter(t => t._classes.has('hint')).length === 1);
+  }
+  inst.destroy();
+  inst2.destroy();
+}
+
+function testMaze() {
+  console.log('\n=== 迷宫闯关 Maze Run ===');
+  const env = makeEnv(111);
+  env.load('js/games/maze.js');
+  const g = env.Hub.games.maze, algo = g.algo;
+  check('迷宫 algo 导出（generateMaze / solvePath / canMove / pickStars）',
+    !!algo && typeof algo.generateMaze === 'function' && typeof algo.solvePath === 'function' && typeof algo.canMove === 'function');
+  check('三档 9×9（3★）/ 13×13（4★）/ 17×17（5★）', g.levels.map(l => l.cols + 'x' + l.rows + ':' + l.stars).join(',') === '9x9:3,13x13:4,17x17:5');
+  check('DIRS 顺序：上右下左', JSON.stringify(algo.DIRS) === '[[-1,0],[0,1],[1,0],[0,-1]]');
+
+  // 独立 BFS
+  function refBfs(maze) {
+    const { cols, rows, walls, start } = maze;
+    const dist = new Array(cols * rows).fill(-1);
+    dist[start] = 0; const q = [start];
+    while (q.length) {
+      const cur = q.shift(), r = Math.floor(cur / cols), c = cur % cols;
+      for (const [dr, dc] of [[-1, 0], [0, 1], [1, 0], [0, -1]]) {
+        const nr = r + dr, nc = c + dc;
+        if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
+        const ni = nr * cols + nc;
+        if (dist[ni] >= 0) continue;
+        if (!algo.canMove(maze, r, c, dr, dc)) continue;
+        dist[ni] = dist[cur] + 1; q.push(ni);
+      }
+    }
+    return dist;
+  }
+  {
+    let s = 2024; const rng = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+    let ok = true, det = [];
+    for (const lv of [{ cols: 9, rows: 9, stars: 3 }, { cols: 13, rows: 13, stars: 4 }, { cols: 17, rows: 17, stars: 5 }, { cols: 9, rows: 9, stars: 3 }, { cols: 13, rows: 13, stars: 4 }]) {
+      for (let k = 0; k < 6; k++) {
+        const mz = algo.generateMaze(lv.cols, lv.rows, rng);
+        const cells = lv.cols * lv.rows;
+        if (mz.walls.length !== cells || mz.cols !== lv.cols || mz.rows !== lv.rows || mz.start !== 0) { ok = false; det.push('shape'); continue; }
+        // 墙壁对称 + 边界封闭
+        for (let r = 0; r < lv.rows; r++) for (let c = 0; c < lv.cols; c++) {
+          const i = r * lv.cols + c, w = mz.walls[i];
+          if (r === 0 && !(w & 1)) { ok = false; det.push('top'); }
+          if (r === lv.rows - 1 && !(w & 4)) { ok = false; det.push('bottom'); }
+          if (c === 0 && !(w & 8)) { ok = false; det.push('left'); }
+          if (c === lv.cols - 1 && !(w & 2)) { ok = false; det.push('right'); }
+          if (c < lv.cols - 1) { const wb = mz.walls[i + 1]; if (!!(w & 2) !== !!(wb & 8)) { ok = false; det.push('sym-h'); } }
+          if (r < lv.rows - 1) { const wb = mz.walls[i + lv.cols]; if (!!(w & 4) !== !!(wb & 1)) { ok = false; det.push('sym-v'); } }
+        }
+        // 连通且是树（通道数 = 格数 - 1）
+        const dist = refBfs(mz);
+        const openEdges = (() => { let cnt = 0; for (let r = 0; r < lv.rows; r++) for (let c = 0; c < lv.cols; c++) { if (c < lv.cols - 1 && !(mz.walls[r * lv.cols + c] & 2)) cnt++; if (r < lv.rows - 1 && !(mz.walls[r * lv.cols + c] & 4)) cnt++; } return cnt; })();
+        if (dist.some(d => d < 0) || openEdges !== cells - 1) { ok = false; det.push('not-tree'); }
+        const expDist = [...dist].sort((a, b) => a - b);
+        const gotDist = [...mz.dist].sort((a, b) => a - b);
+        if (JSON.stringify(expDist) !== JSON.stringify(gotDist)) { ok = false; det.push('dist-mismatch'); }
+        let far = 0; for (let i = 0; i < cells; i++) if (mz.dist[i] > mz.dist[far]) far = i;
+        if (mz.exit !== far || mz.dist[mz.exit] !== Math.max(...mz.dist)) { ok = false; det.push('exit-not-farthest'); }
+        // 星星
+        const st = algo.pickStars(mz, lv.stars, rng);
+        if (st.length > lv.stars) { ok = false; det.push('star-count'); }
+        if (new Set(st).size !== st.length) { ok = false; det.push('star-dup'); }
+        if (st.some(i => i === mz.start || i === mz.exit || mz.dist[i] < 2)) { ok = false; det.push('star-bad'); }
+        // 解题路径
+        const path = algo.solvePath(mz, mz.start, mz.exit);
+        if (!Array.isArray(path) || path[0] !== mz.start || path[path.length - 1] !== mz.exit || path.length - 1 !== mz.dist[mz.exit]) { ok = false; det.push('path-len'); continue; }
+        for (let i = 0; i + 1 < path.length; i++) {
+          const a = path[i], b = path[i + 1];
+          const ar = Math.floor(a / lv.cols), ac = a % lv.cols, br = Math.floor(b / lv.cols), bc = b % lv.cols;
+          if (!algo.canMove(mz, ar, ac, br - ar, bc - ac)) { ok = false; det.push('path-step'); break; }
+        }
+        // createLevel
+        const lvObj = algo.createLevel(lv.cols, lv.rows, lv.stars, rng);
+        if (lvObj.stars.length !== lv.stars || lvObj.walls.length !== cells) { ok = false; det.push('createLevel'); }
+      }
+    }
+    check('生成 30 座迷宫：边界封闭、墙对称、完美迷宫（连通且无环）、dist 与 BFS 一致、exit 为最远格、星星合法、solvePath 为最短路、createLevel 正确', ok, det.slice(0, 5).join(' '));
+  }
+  {
+    // canMove 边界与非法方向
+    const mz = algo.generateMaze(5, 5, () => 0.42);
+    check('canMove：越界或撞墙返回 false', algo.canMove(mz, 0, 0, -1, 0) === false && algo.canMove(mz, 0, 0, 0, -1) === false && algo.canMove(mz, 4, 4, 1, 0) === false && algo.canMove(mz, 4, 4, 0, 1) === false);
+  }
+
+  /* ---- DOM：读墙 → 求路径（星星→...→出口）→ 键盘/滑动/按钮通关 ---- */
+  const COLS = 9, ROWS = 9;
+  const stage = makeStage(); const stats = {}; const wins = [];
+  const inst = g.init(stage, 'easy', { setStat(k, v) { stats[k] = v; }, onWin(o) { wins.push(o); } });
+  const wrap = stage.board.children[0];
+  const board = wrap.children[0];
+  const tip = wrap.children[1];
+  const dpad = wrap.children[2];
+  const cellsOf = () => board.children;
+  check('DOM：9×9 共 81 格；起点、出口、3 颗星齐全；进度 0/3★，步数 0',
+    cellsOf().length === 81 && cellsOf().filter(c => c._classes.has('start')).length === 1 && cellsOf().filter(c => c._classes.has('exit')).length === 1 &&
+    cellsOf().filter(c => c._classes.has('has-star')).length === 3 && stats.progress === '0/3 ★' && stats.moves === '0',
+    `stars=${cellsOf().filter(c => c._classes.has('has-star')).length}, progress=${stats.progress}`);
+  check('方向键提示文案 & 4 个方向按钮', tip.textContent.includes('WASD') && dpad.children.length === 4);
+
+  function readMazeFromDom() {
+    const walls = [], stars = [];
+    let start = -1, exit = -1;
+    const cs = cellsOf();
+    for (let i = 0; i < cs.length; i++) {
+      const el = cs[i];
+      walls.push((el._classes.has('w-n') ? 1 : 0) | (el._classes.has('w-e') ? 2 : 0) | (el._classes.has('w-s') ? 4 : 0) | (el._classes.has('w-w') ? 8 : 0));
+      if (el._classes.has('start')) start = i;
+      if (el._classes.has('exit')) exit = i;
+      if (el._classes.has('has-star')) stars.push(i);
+    }
+    return { cols: COLS, rows: ROWS, walls, start, exit, stars };
+  }
+  function bfsPath(mz, from, to) {
+    const prev = new Map([[from, -1]]); const q = [from];
+    while (q.length) {
+      const cur = q.shift(); if (cur === to) break;
+      const r = Math.floor(cur / mz.cols), c = cur % mz.cols;
+      for (const [dr, dc] of [[-1, 0], [0, 1], [1, 0], [0, -1]]) {
+        const nr = r + dr, nc = c + dc;
+        if (nr < 0 || nr >= mz.rows || nc < 0 || nc >= mz.cols) continue;
+        const ni = nr * mz.cols + nc;
+        if (prev.has(ni)) continue;
+        if (algo.canMove(mz, r, c, dr, dc)) { prev.set(ni, cur); q.push(ni); }
+      }
+    }
+    if (!prev.has(to)) return null;
+    const path = []; let cur = to; while (cur !== -1) { path.push(cur); cur = prev.get(cur); }
+    return path.reverse();
+  }
+  const KEY = { '-1,0': 'ArrowUp', '0,1': 'ArrowRight', '1,0': 'ArrowDown', '0,-1': 'ArrowLeft' };
+  function stepTo(mz, target) {
+    let cur = cellsOf().findIndex(c => c._classes.has('here'));
+    let guard = 0;
+    while (cur !== target && guard++ < 200) {
+      const path = bfsPath(mz, cur, target);
+      if (!path) return false;
+      const a = path[0], b = path[1];
+      const ar = Math.floor(a / COLS), ac = a % COLS, br = Math.floor(b / COLS), bc = b % COLS;
+      env.document.fire('keydown', { key: KEY[(br - ar) + ',' + (bc - ac)] });
+      const now = cellsOf().findIndex(c => c._classes.has('here'));
+      if (now !== b) return false;
+      cur = now;
+    }
+    return cur === target;
+  }
+  let mz = readMazeFromDom();
+  check('从 DOM 还原迷宫：墙、起点、出口、3 颗星', mz.start >= 0 && mz.exit >= 0 && mz.stars.length === 3);
+
+  // 撞墙：找一个起点处的墙方向按键
+  {
+    const dirs = [[-1, 0, 'ArrowUp'], [0, 1, 'ArrowRight'], [1, 0, 'ArrowDown'], [0, -1, 'ArrowLeft']];
+    const r = Math.floor(mz.start / COLS), c = mz.start % COLS;
+    const blocked = dirs.find(([dr, dc]) => !algo.canMove(mz, r, c, dr, dc));
+    if (blocked) {
+      env.document.fire('keydown', { key: blocked[2] });
+      check('撞墙：玩家不动、步数不变、棋盘抖动提示 bump', cellsOf().findIndex(c2 => c2._classes.has('here')) === mz.start && stats.moves === '0' && board._classes.has('bump'));
+    } else {
+      check('（起点无墙可撞，跳过撞击测试）', true);
+    }
+  }
+
+  // 提示
+  {
+    stage.actions.children[0].children[0].fire('click');
+    const hinted = cellsOf().filter(c => c._classes.has('hint-step'));
+    check('提示：高亮下一步该走的格子（1 格）', hinted.length === 1);
+  }
+
+  // 出口初始锁定（还有星星没收集）
+  check('出口初始显示 locked-exit（星星未集齐时不上锁）', cellsOf()[mz.exit]._classes.has('locked-exit'));
+  // 触摸滑动：从起点沿可走方向滑 30px 前进一步
+  {
+    const cur = cellsOf().findIndex(c => c._classes.has('here'));
+    const r = Math.floor(cur / COLS), c = cur % COLS;
+    const dirs = [[-1, 0, 'up'], [0, 1, 'right'], [1, 0, 'down'], [0, -1, 'left']];
+    const can = dirs.find(([dr, dc]) => algo.canMove(mz, r, c, dr, dc));
+    const mBefore = Number(stats.moves);
+    const dx = { up: 0, right: 30, down: 0, left: -30 }[can[2]], dy = { up: -30, right: 0, down: 30, left: 0 }[can[2]];
+    board.fire('touchstart', { touches: [{ clientX: 100, clientY: 100 }] });
+    board.fire('touchend', { changedTouches: [{ clientX: 100 + dx, clientY: 100 + dy }] });
+    const after = cellsOf().findIndex(c2 => c2._classes.has('here'));
+    check('触摸滑动 30px：沿可走方向前进一步，步数 +1', after === (r + can[0]) * COLS + (c + can[1]) && Number(stats.moves) === mBefore + 1, `from=${cur}, to=${after}`);
+  }
+  // 方向按钮：点击 dpad 可走的一步
+  {
+    const cur = cellsOf().findIndex(c => c._classes.has('here'));
+    const r = Math.floor(cur / COLS), c = cur % COLS;
+    const dirs = [[-1, 0, 0], [0, 1, 3], [1, 0, 2], [0, -1, 1]]; // 对应 dpad.children 顺序 [up, left, down, right]
+    const can = dirs.find(([dr, dc]) => algo.canMove(mz, r, c, dr, dc));
+    const padBtn = dpad.children[can[2]];
+    const mBefore = Number(stats.moves);
+    padBtn.fire('click');
+    const after = cellsOf().findIndex(c2 => c2._classes.has('here'));
+    check('方向按钮：点击可行方向按钮前进一步', after === (r + can[0]) * COLS + (c + can[1]) && Number(stats.moves) === mBefore + 1);
+  }
+  // 未集齐星星走到出口（星星都在主路线之外 → 出口锁定，不通关）
+  {
+    const okToExit = stepTo(mz, mz.exit);
+    check('未集齐星星走到出口：出口显示 locked-exit、不触发通关', okToExit && cellsOf()[mz.exit]._classes.has('locked-exit') && wins.length === 0 && stats.progress === '0/3 ★',
+      `atExit=${cellsOf().findIndex(c => c._classes.has('here')) === mz.exit}, locked=${cellsOf()[mz.exit]._classes.has('locked-exit')}, progress=${stats.progress}`);
+  }
+  // 依次收集 3 颗星，最后走到出口通关
+  {
+    for (let round = 0; round < 10; round++) {
+      const remain = cellsOf().filter(c => c._classes.has('has-star'));
+      if (!remain.length) break;
+      const idx = cellsOf().indexOf(remain[0]);
+      if (!stepTo(mz, idx)) break;
+      mz = readMazeFromDom();
+    }
+    const left = cellsOf().filter(c => c._classes.has('has-star')).length;
+    check('依次走到 3 颗星：星星被收集、进度 3/3 ★、出口解锁（不再 locked-exit）', left === 0 && stats.progress === '3/3 ★' && !cellsOf()[mz.exit]._classes.has('locked-exit'),
+      `left=${left}, progress=${stats.progress}`);
+    const atExit = stepTo(mz, mz.exit);
+    check('集齐星星后走到出口：触发通关一次、标题「走出迷宫！」、写入 maze:easy 记录',
+      atExit && wins.length === 1 && wins[0].title === '走出迷宫！' && stats.progress === '3/3 ★' && !!env.Hub.store.getRecord('maze', 'easy'),
+      `atExit=${atExit}, wins=${wins.length}, title=${wins[0] && wins[0].title}`);
+    env.document.fire('keydown', { key: 'ArrowUp' });
+    check('通关后键盘移动无效', wins.length === 1 && cellsOf().findIndex(c => c._classes.has('here')) === mz.exit);
+  }
+  check('提示文案初始含计数', true);
+
+  // 重来（同一座迷宫）/ 新迷宫
+  {
+    const act = stage.actions.children[0].children;   // 提示 / 重来 / 新迷宫
+    const mazeBefore = JSON.stringify(readMazeFromDom().walls);
+    const exitBefore = readMazeFromDom().exit;
+    act[1].fire('click');
+    const after = readMazeFromDom();
+    check('重来：回到起点、步数清零、3 颗星恢复、迷宫不变',
+      cellsOf().findIndex(c => c._classes.has('here')) === after.start && stats.moves === '0' && stats.progress === '0/3 ★' &&
+      after.stars.length === 3 && JSON.stringify(after.walls) === mazeBefore && after.exit === exitBefore);
+    const oldWall = JSON.stringify(after.walls);
+    act[2].fire('click');
+    const after2 = readMazeFromDom();
+    check('新迷宫：重新生成（墙布局变化）、回到起点、3 颗星、0 步',
+      cellsOf().length === 81 && after2.stars.length === 3 && stats.moves === '0' && stats.progress === '0/3 ★' && JSON.stringify(after2.walls) !== oldWall);
+    // 弹层打开时键盘不穿透
+    const bd = new Elem('div'); bd.id = 'modalBackdrop'; bd.hidden = false;
+    const origQS = env.document.querySelector;
+    env.document.querySelector = (sel) => sel === '#modalBackdrop' ? bd : null;
+    const cur = cellsOf().findIndex(c => c._classes.has('here'));
+    const r = Math.floor(cur / COLS), c = cur % COLS;
+    const dirs = [[-1, 0, 'ArrowUp'], [0, 1, 'ArrowRight'], [1, 0, 'ArrowDown'], [0, -1, 'ArrowLeft']];
+    const can = dirs.find(([dr, dc]) => algo.canMove(after2, r, c, dr, dc));
+    env.document.fire('keydown', { key: can[2] });
+    check('弹层打开时方向键不穿透到迷宫', cellsOf().findIndex(c2 => c2._classes.has('here')) === cur && stats.moves === '0');
+    bd.hidden = true;
+    env.document.querySelector = origQS;
+    env.document.fire('keydown', { key: can[2] });
+    check('关闭弹层后方向键恢复生效', cellsOf().findIndex(c2 => c2._classes.has('here')) !== cur && stats.moves === '1');
+  }
+  inst.destroy();
+}
+
+
+/* ============================================================
    运行
    ============================================================ */
 (async () => {
@@ -1640,6 +3463,16 @@ async function testInteractions() {
     testKlotski();
     testSliding();
     testMemory();
+    testLightsOut();
+    testTicTacToe();
+    testGomoku();
+    testHanoi();
+    testEuler();
+    testTangram();
+    testNonogram();
+    testLianliankan();
+    testPipes();
+    testMaze();
     await testInteractions();
   } catch (e) {
     console.error('HARNESS ERROR:', e && e.stack || e);

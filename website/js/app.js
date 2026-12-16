@@ -119,12 +119,12 @@
     const labels = {
       time: '用时', mistakes: '错误', progress: '进度', mines: '剩余雷',
       opened: '已揭开', moves: '步数', pushes: '推动', score: '分数', best: '最高', target: '目标',
-      cats: '已放猫咪', hints: '提示'
+      max: '最大方块', cats: '已放猫咪', hints: '提示'
     };
     if (!item) {
       item = el('div', 'stat');
       item.dataset.stat = key;
-      const accent = (key === 'score' || key === 'target' || key === 'best' || key === 'mines' || key === 'cats') ? ' accent' : '';
+      const accent = (key === 'score' || key === 'target' || key === 'best' || key === 'max' || key === 'mines' || key === 'cats') ? ' accent' : '';
       item.innerHTML = `<div class="stat-label">${labels[key] || key}</div><div class="stat-value${accent}">${value}</div>`;
       statRow.appendChild(item);
     } else {

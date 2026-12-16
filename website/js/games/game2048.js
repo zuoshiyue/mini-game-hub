@@ -6,18 +6,23 @@
   const H = window.Hub;
 
   const LEVELS = [
-    { id: 'easy',   label: '轻松', size: 4, target: 128,  initTiles: 2 },
-    { id: 'normal', label: '经典', size: 4, target: 2048, initTiles: 2 },
-    { id: 'hard',   label: '挑战', size: 5, target: 4096, initTiles: 4 }
+    { id: 'easy',    label: '轻松', size: 4, target: 128,  initTiles: 2 },
+    { id: 'normal',  label: '经典', size: 4, target: 2048, initTiles: 2 },
+    { id: 'hard',    label: '挑战', size: 5, target: 4096, initTiles: 4 },
+    { id: 'endless', label: '无限', size: 4, target: null, initTiles: 2 }
   ];
 
   function colorFor(v) {
     const map = {
       2: '#2a3142', 4: '#3a4460', 8: '#7c8cff', 16: '#8b7bff',
       32: '#9d7cff', 64: '#b388ff', 128: '#37d3c0', 256: '#2cc0b0',
-      512: '#3fb950', 1024: '#e3b341', 2048: '#f0883e', 4096: '#f85149', 8192: '#ff7b72'
+      512: '#3fb950', 1024: '#e3b341', 2048: '#f0883e', 4096: '#f85149', 8192: '#ff7b72',
+      16384: '#ff9bce', 32768: '#d2a8ff', 65536: '#79c0ff', 131072: '#56d364',
+      262144: '#e3b341', 524288: '#ffa657', 1048576: '#f778ba'
     };
-    return map[v] || '#f85149';
+    if (map[v]) return map[v];
+    // 无限模式继续往上合成的超大数字：按指数生成稳定且易区分的亮色（深色文字仍清晰）
+    return 'hsl(' + Math.round((Math.log2(v) * 47) % 360) + ', 68%, 62%)';
   }
 
   /* ---- 纯函数：向 (dr,dc) 方向滑动 + 合并，返回新网格与得分 ----
@@ -74,12 +79,13 @@
     name: '2048',
     en: '2048',
     color: 'var(--c-2048)',
-    desc: '滑动合并相同数字，达成目标即通关。经典、挑战、轻松三档，棋盘大小和目标值各不同。',
+    desc: '滑动合并相同数字。轻松、经典、挑战三档各有目标数字；无限模式不设上限，一直合并到棋盘再也动不了。',
     levels: LEVELS,
     rules: [
       '用方向键 / WASD 或在棋盘上滑动，让所有数字朝一个方向移动。',
       '两个相同数字相撞会合并成它们的和；每次移动后会出现一个新数字。',
-      '达成目标数字即通关；若棋盘填满且无法移动则失败。',
+      '轻松 / 经典 / 挑战：合成目标数字即通关。',
+      '无限模式：不设目标，可以无限合并，直到棋盘填满且没有任何可合并的相邻数字时本局结束。',
       '「撤销」回退一步，「重开」开始新的一局。分数自动记录最高值。'
     ],
     icon: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg>',
@@ -89,7 +95,8 @@
     init: function (stage, levelId, ctx) {
       const level = LEVELS.find(l => l.id === levelId) || LEVELS[0];
       const N = level.size;
-      let grid, score = 0, uid = 0, history = [], won = false, over = false;
+      const hasTarget = typeof level.target === 'number' && isFinite(level.target);   // 无限模式：target 为 null
+      let grid, score = 0, uid = 0, history = [], won = false, over = false, startBest = 0;
 
       const wrap = H.el('div', 'board-2048-wrap');
       const gridEl = H.el('div', 'board-2048-grid');
@@ -127,6 +134,7 @@
         clearOverlayTimer();
         grid = Array.from({ length: N }, () => new Array(N).fill(null));
         score = 0; uid = 0; history = []; won = false; over = false;
+        startBest = getBest();
         startTime = Date.now();
         for (let i = 0; i < level.initTiles; i++) addRandom();
         if (overlay) { overlay.remove(); overlay = null; }
@@ -146,16 +154,26 @@
           t.style.left = p.x + '%';
           t.style.top = p.y + '%';
           t.style.color = (tile.v <= 4) ? '#c9d2e3' : '#080b10';
+          const digits = String(tile.v).length;      // 位数越多字越小，避免大数字溢出格子
+          const cqw = digits <= 2 ? 7.5 : digits === 3 ? 6.5 : digits === 4 ? 5.6 : digits === 5 ? 4.7 : digits === 6 ? 4.0 : 3.3;
+          t.style.fontSize = 'clamp(10px, ' + cqw + 'cqw, ' + Math.round(cqw * 4.4) + 'px)';
           wrap.appendChild(t);
           tile.isNew = false;
         }
+      }
+
+      function maxTile() {
+        let m = 0;
+        for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (grid[r][c] && grid[r][c].v > m) m = grid[r][c].v;
+        return m;
       }
 
       function refreshStats() {
         ctx.setStat('time', H.fmtTime(Math.floor((Date.now() - startTime) / 1000)));
         ctx.setStat('score', String(score));
         ctx.setStat('best', String(getBest()));
-        ctx.setStat('target', String(level.target));
+        if (hasTarget) ctx.setStat('target', String(level.target));
+        else ctx.setStat('max', String(maxTile()));
       }
       let startTime = Date.now();
 
@@ -186,7 +204,7 @@
         grid = res.grid;
         history.push(before);
         score += res.gained;
-        if (res.best >= level.target) won = true;
+        if (hasTarget && res.best >= level.target) won = true;
         addRandom();
         saveBest();
         render(); refreshStats();
@@ -205,8 +223,12 @@
         if (success ? !won : !over) return;        // 已重开/撤销：作废迟到的结算
         if (overlay) overlay.remove();
         overlay = H.el('div', 'board-2048-overlay');
-        overlay.innerHTML = `<h3>${success ? '目标达成' : '无路可走'}</h3>
-          <p>${success ? `你合成了 ${level.target}！` : '棋盘已满，再来一局？'}</p>`;
+        const endTitle = hasTarget ? '无路可走' : '本局结束';
+        const endDesc = hasTarget
+          ? '棋盘已满，再来一局？'
+          : `得分 ${score} · 最大方块 ${maxTile()}${score > startBest ? ' · 新纪录！' : ''}`;
+        overlay.innerHTML = `<h3>${success ? '目标达成' : endTitle}</h3>
+          <p>${success ? `你合成了 ${level.target}！` : endDesc}</p>`;
         const b1 = H.el('button', 'action-btn primary', '再来一局');
         b1.style.maxWidth = '160px';
         b1.addEventListener('click', () => { reset(); });

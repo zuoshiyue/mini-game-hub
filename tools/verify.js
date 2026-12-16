@@ -3488,6 +3488,26 @@ function testPhotoLibrary() {
   check('已用 id 记录完整（供定时补充去重）', photos.every(p => Array.isArray(manifest.seen) && manifest.seen.includes(String(p.id))));
   check('updated 时间戳合法', !!manifest.updated && !isNaN(Date.parse(manifest.updated)));
 
+  // 精选素材池：人工目检、主体明确，自动补充只从池内取图
+  const poolPath = path.join(REPO, 'tools/photo-pool.json');
+  let pool = [];
+  try {
+    const raw = JSON.parse(fs.readFileSync(poolPath, 'utf8'));
+    pool = Array.isArray(raw) ? raw : ((raw && raw.items) || []);
+  } catch (e) { pool = []; }
+  const poolIds = pool.map(x => String(x && x.id));
+  check('精选素材池 tools/photo-pool.json 存在，≥60 张且字段完整、id 唯一、至少 5 个分类',
+    fs.existsSync(poolPath) && pool.length >= 60 && new Set(poolIds).size === pool.length &&
+    pool.every(x => /^[A-Za-z0-9_-]+$/.test(String(x.id)) && String(x.title || '').trim().length > 0 && String(x.cat || '').trim().length > 0) &&
+    new Set(pool.map(x => x.cat)).size >= 5, `pool=${pool.length}`);
+  check('精选池容量大于图库上限 48（每日补充可在池内轮换，不枯竭）',
+    pool.length > 48 && poolIds.every(id => /^[A-Za-z0-9_-]+$/.test(id)));
+  check('当前图库全部取自精选池（数量 ≥40），标题/分类与池一致',
+    photos.length >= 40 && photos.length <= 48 && photos.every(p => {
+      const item = pool.find(x => String(x.id) === String(p.id));
+      return !!item && p.title === item.title && p.cat === item.cat;
+    }), `photos=${photos.length}, notInPool=${photos.filter(p => !poolIds.includes(String(p.id))).map(p => p.id).join('/')}`);
+
   // 运行时清单 photo-manifest.js 与 manifest.json 同步
   const runtimeSrc = fs.readFileSync(path.join(ROOT, 'js/photo-manifest.js'), 'utf8');
   const rctx = vm.createContext({ window: {} });
@@ -3622,8 +3642,10 @@ function testPhotoLibrary() {
     /schedule:[\s\S]{0,160}?-\s*cron:\s*['"][0-9*/, -]+['"]/.test(wf) && /workflow_dispatch:/.test(wf));
   check('工作流有写权限并运行抓图脚本，变更后触发 Pages 部署',
     /contents:\s*write/.test(wf) && /node tools\/fetch_photos\.mjs/.test(wf) && /git commit/.test(wf) && /git push/.test(wf) && /gh workflow run deploy-pages\.yml/.test(wf));
-  check('抓图脚本使用免费图库 Lorem Picsum / Unsplash License 且无第三方依赖',
-    /picsum\.photos/.test(fetchSrc) && /Unsplash License/.test(fetchSrc) && /unsplash\.com\/license/.test(fetchSrc) && !/from '(?!node:)/.test(fetchSrc));
+  check('抓图脚本使用免费图库 Lorem Picsum / Unsplash License、从精选池取图并支持 --prune，无第三方依赖',
+    /picsum\.photos/.test(fetchSrc) && /Unsplash License/.test(fetchSrc) && /unsplash\.com\/license/.test(fetchSrc) &&
+    /photo-pool\.json/.test(fetchSrc) && /prune/.test(fetchSrc) && /seen\.has\(/.test(fetchSrc) &&
+    !/from '(?!node:)/.test(fetchSrc));
   check('「记住已用 id」：清单 seen 覆盖全部素材，重复抓取会去重',
     Array.isArray(manifest.seen) && new Set(manifest.seen).size === manifest.seen.length && manifest.seen.length >= photos.length);
 }

@@ -7,11 +7,11 @@ on:
   workflow_dispatch:
     inputs:
       count:
-        description: '本次新增图片数量'
+        description: '本次从精选池新增的图片数量'
         required: false
         default: '3'
       max:
-        description: '图库保留上限（超出时淘汰最旧图片）'
+        description: '图库保留上限（超出时淘汰最旧图片；默认 48）'
         required: false
         default: '48'
 
@@ -35,7 +35,7 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Fetch new photos from Lorem Picsum (Unsplash)
+      - name: Fetch curated photos from tools/photo-pool.json (Lorem Picsum / Unsplash)
         run: node tools/fetch_photos.mjs --count ${{ github.event.inputs.count || '3' }} --max ${{ github.event.inputs.max || '48' }}
 
       - name: Commit & push if library changed

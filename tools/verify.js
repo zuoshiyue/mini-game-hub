@@ -667,7 +667,181 @@ function test2048() {
 }
 
 /* ============================================================
-   Suite 5: 交互回归
+   Suite 5: 猫咪皇后 Queens
+   —— 生成器唯一解 / 区域连通 / 规则判定 / 交互（点击循环、右键、撤销、提示、重开、换题）
+   ============================================================ */
+function refQueensCount(regions, N, limit) {
+  let count = 0; const full = (1 << N) - 1;
+  function rec(r, colMask, regMask, prevC) {
+    if (count >= limit) return;
+    if (r === N) { count++; return; }
+    let avail = full & ~colMask;
+    while (avail) {
+      const bit = avail & -avail; avail -= bit;
+      const c = 31 - Math.clz32(bit);
+      if (r > 0 && Math.abs(c - prevC) === 1) continue;
+      const rb = 1 << regions[r * N + c];
+      if (regMask & rb) continue;
+      rec(r + 1, colMask | bit, regMask | rb, c);
+      if (count >= limit) return;
+    }
+  }
+  rec(0, 0, 0, -2);
+  return count;
+}
+function refQueensSolve(regions, N) {
+  const full = (1 << N) - 1, cols = new Array(N).fill(-1);
+  function rec(r, colMask, regMask, prevC) {
+    if (r === N) return true;
+    let avail = full & ~colMask;
+    while (avail) {
+      const bit = avail & -avail; avail -= bit;
+      const c = 31 - Math.clz32(bit);
+      if (r > 0 && Math.abs(c - prevC) === 1) continue;
+      const rb = 1 << regions[r * N + c];
+      if (regMask & rb) continue;
+      cols[r] = c;
+      if (rec(r + 1, colMask | bit, regMask | rb, c)) return true;
+    }
+    return false;
+  }
+  return rec(0, 0, 0, -2) ? cols : null;
+}
+
+function testQueens() {
+  console.log('\n=== Suite 5: 猫咪皇后 Queens ===');
+  const env = makeEnv(2026);
+  env.load('js/games/queens.js');
+  const g = env.Hub.games.queens;
+  const algo = g && g.algo;
+  check('Queens 注册成功（名称/四档难度）', !!g && g.name === '猫咪皇后' && g.levels.length === 4);
+  check('algo 导出存在', !!algo && typeof algo.generatePuzzle === 'function' && typeof algo.countSolutions === 'function');
+
+  // 1) 记忆化求解器 vs 独立朴素求解器：在随机分区（多为多解）上比较截断解数
+  let diff = 0, multi = 0, uniq = 0, tested = 0;
+  for (let t = 0; t < 28; t++) {
+    const N = [5, 6, 7, 8][t % 4];
+    const sol = algo.randomSolution(N);
+    const reg = algo.growRegions(N, sol);
+    const a = algo.countSolutions(reg, N);
+    const b = Math.min(2, refQueensCount(reg, N, 2));
+    tested++;
+    if (a !== b) diff++;
+    if (b === 1) uniq++; else multi++;
+  }
+  check('计数求解器与独立实现一致（随机分区）', diff === 0, `不一致 ${diff}/${tested}`);
+  check('随机分区同时覆盖唯一解与多解两种情形', uniq > 0 && multi > 0, `unique=${uniq}, multi=${multi}`);
+
+  // 2) 各难度生成：区域连通、答案合法、独立求解器验证唯一解且与输出答案一致
+  for (const lv of g.levels) {
+    const N = lv.size, samples = 8;
+    let shapeOk = 0, connected = 0, valid = 0, unique = 0, solMatch = 0;
+    let maxMs = 0; const t0 = Date.now();
+    for (let i = 0; i < samples; i++) {
+      const a = Date.now();
+      const p = algo.generatePuzzle(N);
+      const dt = Date.now() - a;
+      if (dt > maxMs) maxMs = dt;
+      const ids = new Set(p.regions);
+      if (p.N === N && p.regions.length === N * N && ids.size === N &&
+          p.regions.every(x => Number.isInteger(x) && x >= 0 && x < N)) shapeOk++;
+      if (algo.regionsConnected(p.regions, N)) connected++;
+      if (algo.isValidSolution(p.regions, N, p.solution)) valid++;
+      const refSol = refQueensSolve(p.regions, N);
+      if (refSol && refSol.every((c, r) => c === p.solution[r])) solMatch++;
+      if (refQueensCount(p.regions, N, 2) === 1) unique++;
+    }
+    const avgMs = (Date.now() - t0) / samples;
+    console.log(`  [${lv.id}] ${N}×${N} × ${samples} 局：平均 ${avgMs.toFixed(1)}ms / 最大 ${maxMs}ms`);
+    check(`${lv.id}(${N}×${N}): 结构合法（N 区恰好覆盖 N×N）`, shapeOk === samples, `${shapeOk}/${samples}`);
+    check(`${lv.id}: 每个颜色区域 4 连通`, connected === samples, `${connected}/${samples}`);
+    check(`${lv.id}: 输出答案满足全部规则`, valid === samples, `${valid}/${samples}`);
+    check(`${lv.id}: 独立求解器验证有且仅有一解`, unique === samples, `${unique}/${samples}`);
+    check(`${lv.id}: 唯一解与输出答案完全一致`, solMatch === samples, `${solMatch}/${samples}`);
+    check(`${lv.id}: 单局生成耗时可接受（最大 < 1000ms）`, maxMs < 1000, `max=${maxMs}ms`);
+  }
+
+  // 3) DOM 交互
+  const env2 = makeEnv(4242);
+  env2.load('js/games/queens.js');
+  const g2 = env2.Hub.games.queens;
+  const stage = makeStage(); const stats = {}; const wins = [];
+  const inst = g2.init(stage, 'easy', {
+    setStat(k, v) { stats[k] = v; }, onWin(o) { wins.push(o); },
+  });
+  const board = stage.board.children[0].children[0];
+  const cells = board.children;
+  const N = 6;
+  check('DOM：6×6 棋盘 36 格', cells.length === 36, `n=${cells.length}`);
+  const regs = cells.map(c => +c.dataset.region);
+  check('DOM：每格带区域 id 且覆盖 0..5', regs.every(x => x >= 0 && x < N) && new Set(regs).size === N);
+  check('DOM：初始无猫、统计 0/6', stats.cats === '0/6' && !cells.some(c => c._classes.has('cat')), `cats=${stats.cats}`);
+
+  const c0 = cells[0];
+  c0.fire('click');
+  check('点击一次 → 放置猫咪', c0._classes.has('cat') && stats.cats === '1/6', `cats=${stats.cats}`);
+  c0.fire('click');
+  check('再点一次 → 切换为 ✕ 排除', c0._classes.has('mark') && !c0._classes.has('cat') && stats.cats === '0/6', `cats=${stats.cats}`);
+  c0.fire('click');
+  check('第三次点击 → 清空', !c0._classes.has('mark') && !c0._classes.has('cat'));
+  c0.fire('contextmenu');
+  check('右键 → 标记 ✕', c0._classes.has('mark'));
+  c0.fire('contextmenu');
+  check('右键再点 → 取消 ✕', !c0._classes.has('mark'));
+
+  // 冲突检测：同一区域内两只猫
+  const dupIdx = regs.findIndex((r, i) => regs.indexOf(r) !== i);
+  const firstIdx = regs.indexOf(regs[dupIdx]);
+  cells[firstIdx].fire('click');
+  cells[dupIdx].fire('click');
+  check('同区域两只猫 → 同时标红冲突', cells[firstIdx]._classes.has('conflict') && cells[dupIdx]._classes.has('conflict') && stats.cats === '2/6');
+  // 撤销
+  stage.actions.children[0].children[0].fire('click');
+  check('撤销 → 回到上一状态且冲突消失', !cells[dupIdx]._classes.has('cat') && !cells[firstIdx]._classes.has('conflict') && stats.cats === '1/6', `cats=${stats.cats}`);
+
+  // 重新开始：清空但保留同一题
+  stage.actions.children[0].children[2].fire('click');
+  check('重新开始 → 清空棋盘并保留原分区', cells.every(c => !c._classes.has('cat') && !c._classes.has('mark')) && cells.every((c, i) => +c.dataset.region === regs[i]) && stats.cats === '0/6');
+
+  // 换一题：新分区仍唯一可解
+  stage.actions.children[0].children[3].fire('click');
+  const regs2 = cells.map(c => +c.dataset.region);
+  check('换一题 → 生成不同分区并清空', regs2.join(',') !== regs.join(',') && stats.cats === '0/6');
+  check('换一题后的题目仍唯一可解', refQueensCount(regs2, N, 2) === 1 && algo.regionsConnected(regs2, N));
+
+  // 提示 ×6 → 通关
+  const beforeWins = wins.length;
+  for (let k = 0; k < N; k++) stage.actions.children[0].children[1].fire('click');
+  check('连续提示 6 次 → 自动通关', wins.length === beforeWins + 1, `wins=${wins.length - beforeWins}`);
+  const w = wins[wins.length - 1];
+  check('胜利记录含用时与提示次数', !!w && w.stats && typeof w.stats.time === 'number' && w.stats.hints === 6, JSON.stringify(w && w.stats));
+  check('提示次数统计 = 6', stats.hints === '6', `hints=${stats.hints}`);
+  const sig = cells.map(c => c.className).join('|');
+  cells[0].fire('click');
+  check('通关后棋盘锁定（点击不再改变）', cells.map(c => c.className).join('|') === sig);
+  inst.destroy();
+
+  // 4) 键盘撤销 + 弹层打开时屏蔽
+  const env3 = makeEnv(77);
+  env3.load('js/games/queens.js');
+  const g3 = env3.Hub.games.queens;
+  const st3 = makeStage(); const stats3 = {};
+  const inst3 = g3.init(st3, 'easy', { setStat(k, v) { stats3[k] = v; }, onWin() {} });
+  const cells3 = st3.board.children[0].children[0].children;
+  cells3[3].fire('click');
+  check('键盘测试前已有 1 只猫', stats3.cats === '1/6', `cats=${stats3.cats}`);
+  env3.document.fire('keydown', { key: 'z', ctrlKey: true });
+  check('Ctrl+Z 可撤销放猫', stats3.cats === '0/6' && !cells3[3]._classes.has('cat'), `cats=${stats3.cats}`);
+  cells3[3].fire('click');
+  const bd = new Elem('div'); bd.id = 'modalBackdrop'; bd.hidden = false;
+  env3.document.querySelector = (sel) => sel === '#modalBackdrop' ? bd : null;
+  env3.document.fire('keydown', { key: 'z', ctrlKey: true });
+  check('弹层打开时 Ctrl+Z 不穿透', stats3.cats === '1/6', `cats=${stats3.cats}`);
+  inst3.destroy();
+}
+
+/* ============================================================
+   Suite 6: 交互回归
    —— 延迟结算定时器 / 移动端长按与 contextmenu / 弹层键盘隔离
    ============================================================ */
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -817,6 +991,7 @@ async function testInteractions() {
     testMinesweeper();
     testSokoban();
     test2048();
+    testQueens();
     await testInteractions();
   } catch (e) {
     console.error('HARNESS ERROR:', e && e.stack || e);

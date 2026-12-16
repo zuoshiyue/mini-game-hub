@@ -21,7 +21,8 @@
     rules: [
       '点击方格揭开它；数字表示周围 8 格中有几颗雷。',
       '右键（手机长按）在疑似雷的格子上插旗标记。',
-      '双击已揭开的数字，若周围旗数等于该数字则展开其余格子。',
+      '双击已揭开的数字（手机连续双击即可）：当周围旗子数量正好等于该数字时，立刻展开周围未插旗的格子；空白格会继续连锁展开。',
+      '数字周围的旗数已与数字一致时，该数字格会高亮并可双击；旗数不对时双击会抖动提醒。',
       '第一次点击保证安全，揭开所有非雷格子即通关。'
     ],
     icon: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4V2m0 20v-2M4 12H2m20 0h-2M6.3 6.3 4.9 4.9m14.2 14.2-1.4-1.4m0-11.4 1.4-1.4M6.3 17.7l-1.4 1.4"/><circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none"/></svg>',
@@ -33,6 +34,9 @@
       let started = false, won = false, lost = false, flags = 0, revealedCount = 0;
       let mineCount = level.mines;   // 实际布雷数（用于胜负判定与统计）
       const history = [];
+      let chordWarnTimer = null, chordWarnCell = null;
+      let lastTapKey = '', lastTapAt = 0, numPickTimer = null, numPickCell = null;
+      const DBL_TAP_MS = 420;        // 双击 / 双击间隔阈值（兼顾手机连点与桌面双击）
 
       const timer = H.Timer(sec => ctx.setStat('time', H.fmtTime(sec)));
       const board = H.el('div', 'board board-mine');
@@ -48,6 +52,9 @@
         mineCount = level.mines;
         history.length = 0;
         clearLongPress(); longPressFired = false;
+        clearChordWarn();
+        clearNumPick();
+        lastTapKey = ''; lastTapAt = 0;
         timer.reset();
         renderBoard();
         refreshStats();
@@ -123,23 +130,29 @@
           const [x, y] = stack.pop();
           if (revealed[x][y] || flagged[x][y] || mines[x][y]) continue;
           revealed[x][y] = true; revealedCount++;
-          if (counts[x][y] === 0) neighbors(x, y).forEach(([nx, ny]) => {
-            if (!revealed[nx][ny] && !mines[nx][ny]) stack.push([nx, ny]);
-          });
+          if (counts[x][y] === 0) {
+            for (const [nx, ny] of neighbors(x, y)) {
+              if (!revealed[nx][ny] && !flagged[nx][ny] && !mines[nx][ny]) stack.push([nx, ny]);
+            }
+          }
         }
       }
 
-      function reveal(r, c, silent) {
+      function snapshot() {
+        history.push({ type: 'reveal', before: revealed.map(x => x.slice()), rc: revealedCount });
+      }
+      function explode(r, c) {
+        revealed[r][c] = true; lost = true; timer.stop();
+        for (let i = 0; i < R; i++) for (let j = 0; j < C; j++) if (mines[i][j]) revealed[i][j] = true;
+        paintAll(); refreshStats();
+        ctx.onWin({ lost: true, title: '踩到雷了', desc: '没关系，再来一局！', stats: { time: timer.get() }, best: false });
+      }
+
+      function reveal(r, c) {
         if (won || lost || flagged[r][c] || revealed[r][c]) return;
         if (!started) { placeMines(r, c); started = true; timer.start(); }
-        if (mines[r][c]) {
-          revealed[r][c] = true; lost = true; timer.stop();
-          for (let i = 0; i < R; i++) for (let j = 0; j < C; j++) if (mines[i][j]) revealed[i][j] = true;
-          paintAll(); refreshStats();
-          ctx.onWin({ lost: true, title: '踩到雷了', desc: '没关系，再来一局！', stats: { time: timer.get() }, best: false });
-          return;
-        }
-        if (!silent) history.push({ type: 'reveal', r, c, before: revealed.map(x => x.slice()), rc: revealedCount });
+        if (mines[r][c]) { explode(r, c); return; }
+        snapshot();
         flood(r, c);
         paintAll(); refreshStats(); checkWin();
       }
@@ -148,18 +161,51 @@
         if (won || lost || revealed[r][c]) return;
         flagged[r][c] = !flagged[r][c];
         flags += flagged[r][c] ? 1 : -1;
+        lastTapKey = ''; lastTapAt = 0;   // 插旗后重置双击计时，避免误触和弦
         paint(r, c); refreshStats();
       }
 
+      function clearChordWarn() {
+        if (chordWarnTimer) { clearTimeout(chordWarnTimer); chordWarnTimer = null; }
+        if (chordWarnCell) { chordWarnCell.classList.remove('chord-warn'); chordWarnCell = null; }
+      }
+      function flashChordWarn(r, c) {
+        clearChordWarn();
+        const cell = cells[r][c];
+        chordWarnCell = cell;
+        void cell.offsetWidth;   // 重启 CSS 动画
+        cell.classList.add('chord-warn');
+        chordWarnTimer = setTimeout(() => {
+          chordWarnTimer = null;
+          if (chordWarnCell) chordWarnCell.classList.remove('chord-warn');
+          chordWarnCell = null;
+        }, 420);
+      }
+      function clearNumPick() {
+        if (numPickTimer) { clearTimeout(numPickTimer); numPickTimer = null; }
+        if (numPickCell) { numPickCell.classList.remove('num-pick'); numPickCell = null; }
+      }
+
+      /* 和弦（chording）：双击已揭开的数字，若周围旗数 == 数字，
+         一次性展开其余 8 格；空白格由 flood 继续连锁展开。
+         整次和弦只生成一条撤销记录，全部展开后统一重绘与判定胜负。 */
       function chord(r, c) {
-        if (won || lost || !revealed[r][c] || !counts[r][c]) return;
+        if (won || lost || !revealed[r][c] || !counts[r][c]) return 'none';
         const nb = neighbors(r, c);
         const f = nb.filter(([nr, nc]) => flagged[nr][nc]).length;
-        if (f !== counts[r][c]) return;
+        if (f !== counts[r][c]) {
+          flashChordWarn(r, c);
+          H.toast(`数字 ${counts[r][c]} 需要周围有 ${counts[r][c]} 面旗，现在有 ${f} 面`);
+          return 'mismatch';
+        }
         const targets = nb.filter(([nr, nc]) => !flagged[nr][nc] && !revealed[nr][nc]);
-        if (!targets.length) return;
-        history.push({ type: 'reveal', r, c, before: revealed.map(x => x.slice()), rc: revealedCount });
-        targets.forEach(([nr, nc]) => reveal(nr, nc, true));
+        if (!targets.length) return 'empty';
+        const hit = targets.find(([nr, nc]) => mines[nr][nc]);
+        if (hit) { explode(hit[0], hit[1]); return 'boom'; }
+        snapshot();
+        for (const [nr, nc] of targets) flood(nr, nc);
+        paintAll(); refreshStats(); checkWin();
+        return 'ok';
       }
 
       function checkWin() {
@@ -181,12 +227,39 @@
 
       let longPressTimer = null, longPressFired = false;
       function clearLongPress() { if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; } }
+
+      /* 单击：揭开格子；对已揭开的数字，第一次点击记录时间并轻微脉冲提示，
+         420ms 内再次点击同一数字 → 触发和弦（鼠标双击与手机双点都走这条路径）。 */
+      function onCellClick(r, c) {
+        if (longPressFired) { longPressFired = false; return; }
+        if (won || lost) return;
+        if (revealed[r][c] && counts[r][c] > 0) {
+          const now = Date.now(), key = r + ',' + c;
+          if (key === lastTapKey && now - lastTapAt <= DBL_TAP_MS) {
+            lastTapKey = ''; lastTapAt = 0;
+            clearNumPick();
+            chord(r, c);
+          } else {
+            lastTapKey = key; lastTapAt = now;
+            clearNumPick();
+            const cell = cells[r][c];
+            numPickCell = cell;
+            void cell.offsetWidth;
+            cell.classList.add('num-pick');
+            numPickTimer = setTimeout(() => {
+              numPickTimer = null;
+              if (numPickCell) numPickCell.classList.remove('num-pick');
+              numPickCell = null;
+            }, 240);
+          }
+          return;
+        }
+        lastTapKey = ''; lastTapAt = 0;
+        reveal(r, c);
+      }
+
       function bindCell(cell, r, c) {
-        cell.addEventListener('click', (e) => {
-          if (longPressFired) { longPressFired = false; return; }
-          reveal(r, c);
-        });
-        cell.addEventListener('dblclick', (e) => { e.preventDefault(); chord(r, c); });
+        cell.addEventListener('click', () => onCellClick(r, c));
         cell.addEventListener('contextmenu', (e) => {
           e.preventDefault();
           // 手机长按已由定时器插旗；Android 随后还会触发 contextmenu，
@@ -218,10 +291,31 @@
         paintAll(); refreshStats(); H.toast('已撤销上一步展开');
       }
 
+      /* 数字周围旗数已匹配且还有未揭开格子时，给数字格加高亮与 title 提示 */
+      function updateChordReady() {
+        const active = !won && !lost;
+        for (let r = 0; r < R; r++) for (let c = 0; c < C; c++) {
+          const cell = cells[r][c];
+          let ready = false;
+          if (active && revealed[r][c] && counts[r][c] > 0) {
+            let f = 0, hidden = 0;
+            for (const [nr, nc] of neighbors(r, c)) {
+              if (flagged[nr][nc]) f++;
+              else if (!revealed[nr][nc]) hidden++;
+            }
+            ready = f === counts[r][c] && hidden > 0;
+          }
+          cell.classList.toggle('chord-ready', ready);
+          if (ready) cell.title = '双击快速展开周围格子';
+          else if (cell.title) cell.title = '';
+        }
+      }
+
       function refreshStats() {
         ctx.setStat('time', H.fmtTime(timer.get()));
         ctx.setStat('mines', String(Math.max(0, mineCount - flags)));
         ctx.setStat('opened', revealedCount + '/' + (R * C - mineCount));
+        updateChordReady();
       }
 
       /* ---- 操作区 ---- */
@@ -237,7 +331,7 @@
       stage.board.appendChild(board);
       reset();
 
-      return { destroy() { timer.stop(); clearLongPress(); } };
+      return { destroy() { timer.stop(); clearLongPress(); clearChordWarn(); clearNumPick(); } };
     }
   });
 })();

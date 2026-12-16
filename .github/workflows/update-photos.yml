@@ -1,0 +1,60 @@
+name: Update Photo Library (定时补充图片素材)
+
+on:
+  schedule:
+    # 每天 11:17（北京时间，UTC+8）自动补充一批新图片
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      count:
+        description: '本次新增图片数量'
+        required: false
+        default: '3'
+      max:
+        description: '图库保留上限（超出时淘汰最旧图片）'
+        required: false
+        default: '48'
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: update-photos
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Fetch new photos from Lorem Picsum (Unsplash)
+        run: node tools/fetch_photos.mjs --count ${{ github.event.inputs.count || '3' }} --max ${{ github.event.inputs.max || '48' }}
+
+      - name: Commit & push if library changed
+        id: commit
+        run: |
+          if [ -z "$(git status --porcelain website/assets/photos website/js/photo-manifest.js)" ]; then
+            echo "图库没有变化，跳过提交"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add website/assets/photos website/js/photo-manifest.js
+          git commit -m "chore(photos): 定时补充图片素材 $(date -u +%F)"
+          git push
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Trigger Pages deploy
+        if: steps.commit.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy-pages.yml --ref main

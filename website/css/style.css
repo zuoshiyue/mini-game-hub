@@ -402,6 +402,16 @@ html[data-theme="light"] .icon-moon { display: none; }
 .mine-cell.n5 { color: #ffa940; } .mine-cell.n6 { color: #4dd0e1; }
 .mine-cell.n7 { color: #c0c8d8; } .mine-cell.n8 { color: #8b95a7; }
 .mine-mark { width: 38%; height: 38%; background: currentColor; border-radius: 2px; clip-path: polygon(50% 0, 100% 38%, 78% 38%, 100% 100%, 0 100%, 22% 38%, 0 38%); }
+.mine-cell.chord-ready {
+  cursor: pointer;
+  background: color-mix(in srgb, var(--accent-3) 10%, var(--bg-soft));
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent-3) 72%, transparent);
+}
+.mine-cell.chord-ready:hover { background: color-mix(in srgb, var(--accent-3) 18%, var(--bg-soft)); }
+.mine-cell.chord-warn { animation: chordShake .36s var(--ease); box-shadow: inset 0 0 0 1.5px var(--danger); }
+.mine-cell.num-pick { animation: minePick .24s var(--ease); }
+@keyframes chordShake { 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); } }
+@keyframes minePick { 50% { transform: scale(.9); } }
 @keyframes shake { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
 
 /* 推箱子 */

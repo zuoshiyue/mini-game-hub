@@ -491,7 +491,7 @@ function testMinesweeper() {
   }
   second.inst.destroy();
 
-  // 4) 双击和弦展开（单步撤销）
+  // 4) 双击和弦展开（鼠标双击与手机双点统一走 click 计时；单步撤销）
   const third = initGame('beginner');
   env.reseed(42);
   const b3 = third.stage.board.children[0], c3 = b3.children;
@@ -509,27 +509,85 @@ function testMinesweeper() {
     }
     const hidden = nbrs.filter(j => !c3[j]._classes.has('revealed'));
     const mineN = nbrs.filter(j => mineSet.has(j));
-    if (hidden.length && mineN.length === +txt) { tIdx = i; tHidden = hidden; }
+    // 需要至少一个「未插旗的隐藏安全格」，和弦才有实际展开内容
+    if (hidden.length && mineN.length === +txt && hidden.some(j => !mineSet.has(j))) { tIdx = i; tHidden = hidden; }
   }
   check('找到可和弦展开的数字格', tIdx >= 0);
   if (tIdx >= 0) {
     const r = (tIdx / 9 | 0), c = tIdx % 9;
+    const hiddenSafe = tHidden.filter(j => !mineSet.has(j));
+    const before = third.rec.stats.opened;
+
+    // 4a) 旗数不匹配：双击只抖动提醒，不展开、不踩雷
+    c3[tIdx].fire('click'); c3[tIdx].fire('click');
+    check('旗数不匹配时双击 → 不展开、不踩雷、数字格抖动提醒',
+      third.rec.stats.opened === before && !third.rec.wins.some(w => w.lost) && c3[tIdx]._classes.has('chord-warn'),
+      `opened=${third.rec.stats.opened}`);
+
+    // 4b) 正确插旗：数字格亮起可和弦提示；单击不展开，双击（两次 click）才展开
     for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
       const nr = r + dr, nc = c + dc;
       if (nr < 0 || nr >= 9 || nc < 0 || nc >= 9) continue;
       const j = nr * 9 + nc;
       if (mineSet.has(j)) c3[j].fire('contextmenu');
     }
-    const hiddenSafe = tHidden.filter(j => !mineSet.has(j));
-    const before = third.rec.stats.opened;
-    c3[tIdx].fire('dblclick');
-    check('和弦展开：周围未插旗的安全格全部揭开', hiddenSafe.every(j => c3[j]._classes.has('revealed')));
-    check('和弦展开：不应踩雷', !third.rec.wins.some(w => w.lost));
+    check('数字周围旗数匹配 → 数字格出现可和弦高亮', c3[tIdx]._classes.has('chord-ready'));
+    c3[tIdx].fire('click');
+    check('数字单击不展开（仅等待第二次点击并给出脉冲反馈）',
+      third.rec.stats.opened === before && hiddenSafe.every(j => !c3[j]._classes.has('revealed')) && c3[tIdx]._classes.has('num-pick'));
+    c3[tIdx].fire('click');
+    check('双击和弦：周围未插旗的安全格全部揭开', hiddenSafe.every(j => c3[j]._classes.has('revealed')), `safe=${hiddenSafe.length}`);
+    check('双击和弦：不应踩雷', !third.rec.wins.some(w => w.lost));
+    check('和弦后无待展开格 → 高亮消失', !c3[tIdx]._classes.has('chord-ready'));
     third.stage.actions.children[0].children[0].fire('click');   // 撤销
     check('和弦撤销：一次撤销回到展开前', hiddenSafe.every(j => !c3[j]._classes.has('revealed')) && third.rec.stats.opened === before,
       `opened ${before} → ${third.rec.stats.opened}`);
+    check('撤销后仍满足和弦条件 → 高亮恢复', c3[tIdx]._classes.has('chord-ready'));
   }
   third.inst.destroy();
+
+  // 4c) 和弦连锁展开：目标中有空白格（数字 0）时，继续引申展开到更远处（种子 2，首击 (0,0)，中心 (4,4) 为数字 1）
+  const probe = initGame('beginner');
+  env.reseed(2);
+  const pc = probe.stage.board.children[0].children;
+  pc[0].fire('click');
+  for (let i = 0; i < 81 && !probe.rec.wins.some(w => w.lost); i++) pc[i].fire('click');
+  const chainMines = new Set();
+  for (let i = 0; i < 81; i++) if (pc[i]._classes.has('mine')) chainMines.add(i);
+  probe.inst.destroy();
+  check('连锁测试：能还原种子 2 的 10 颗雷', chainMines.size === 10, `mines=${chainMines.size}`);
+
+  const chainGame = initGame('beginner');
+  env.reseed(2);
+  const cc = chainGame.stage.board.children[0].children;
+  cc[0].fire('click');
+  const center = 4 * 9 + 4;
+  for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+    if (!dr && !dc) continue;
+    const j = (4 + dr) * 9 + (4 + dc);
+    if (chainMines.has(j)) cc[j].fire('contextmenu');
+  }
+  check('连锁测试：中心数字 1 周围旗数匹配 → 高亮', cc[center].textContent === '1' && cc[center]._classes.has('chord-ready'));
+  const openBeforeChain = chainGame.rec.stats.opened;
+  cc[center].fire('click'); cc[center].fire('click');
+  check('和弦命中空白格 → 继续连锁展开到远处格 (5,5)(6,4)(8,6)',
+    cc[5 * 9 + 5]._classes.has('revealed') && cc[6 * 9 + 4]._classes.has('revealed') && cc[8 * 9 + 6]._classes.has('revealed') && !chainGame.rec.wins.some(w => w.lost),
+    `opened ${openBeforeChain} → ${chainGame.rec.stats.opened}`);
+  check('连锁展开后已开格数 = 原 29 格 + 13 格 = 42/71', chainGame.rec.stats.opened === '42/71', `opened=${chainGame.rec.stats.opened}`);
+  chainGame.stage.actions.children[0].children[0].fire('click');   // 撤销
+  check('连锁展开整步可一次撤销', chainGame.rec.stats.opened === openBeforeChain && !cc[8 * 9 + 6]._classes.has('revealed'), `opened=${chainGame.rec.stats.opened}`);
+  chainGame.inst.destroy();
+
+  // 4d) 旗插错位置：旗数虽然匹配，但和弦会翻出真雷 → 判负（与 Windows 扫雷一致）
+  const wrongGame = initGame('beginner');
+  env.reseed(2);
+  const wc = wrongGame.stage.board.children[0].children;
+  wc[0].fire('click');
+  wc[4 * 9 + 5].fire('contextmenu');   // (4,5) 是安全格；真雷在 (3,5)
+  check('错旗局面也满足和弦的旗数匹配提示', wc[center]._classes.has('chord-ready'));
+  wc[center].fire('click'); wc[center].fire('click');
+  check('和弦时旗插错位置 → 踩雷判负', wrongGame.rec.wins.some(w => w.lost));
+  wrongGame.inst.destroy();
 }
 
 /* ============================================================

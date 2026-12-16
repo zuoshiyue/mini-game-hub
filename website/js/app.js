@@ -20,7 +20,8 @@
   const actionRow = $('#actionRow');
 
   /* ---------- 首页游戏卡片 ---------- */
-  const order = ['sudoku', 'queens', 'klotski', 'sliding', 'memory', 'minesweeper', 'sokoban', '2048'];
+  const order = ['sudoku', 'queens', 'klotski', 'sliding', 'memory', 'minesweeper', 'sokoban', '2048',
+    'lightsout', 'tictactoe', 'gomoku', 'hanoi', 'euler', 'tangram', 'nonogram', 'lianliankan', 'pipes', 'maze'];
   order.forEach((id, i) => {
     const g = H.games[id];
     if (!g) return;
@@ -210,7 +211,7 @@
     winTimer = setTimeout(() => {
       winTimer = null;
       const statsHtml = Object.entries(info.stats || {}).map(([k, v]) => {
-        const names = { time: '用时', moves: '步数', pushes: '推动', mistakes: '错误', score: '分数', hints: '提示', cats: '猫咪' };
+        const names = { time: '用时', moves: '步数', pushes: '推动', mistakes: '错误', score: '分数', hints: '提示', cats: '猫咪', optimal: '最少步数', progress: '进度' };
         const val = k === 'time' ? v + 's' : v;
         return `<div class="win-stat"><b>${val}</b><span>${names[k] || k}</span></div>`;
       }).join('');

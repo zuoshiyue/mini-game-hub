@@ -771,47 +771,88 @@ function testQueens() {
   });
   const board = stage.board.children[0].children[0];
   const cells = board.children;
+  const msg = stage.board.children[0].children[1];       // .queens-msg 错误提示条
+  const act = stage.actions.children[0];
+  const btnUndo = act.children[0], btnAuto = act.children[1], btnHint = act.children[2],
+        btnReset = act.children[3], btnNew = act.children[4];
   const N = 6;
+  const rowOf = i => i / N | 0, colOf = i => i % N;
   check('DOM：6×6 棋盘 36 格', cells.length === 36, `n=${cells.length}`);
   const regs = cells.map(c => +c.dataset.region);
   check('DOM：每格带区域 id 且覆盖 0..5', regs.every(x => x >= 0 && x < N) && new Set(regs).size === N);
-  check('DOM：初始无猫、统计 0/6', stats.cats === '0/6' && !cells.some(c => c._classes.has('cat')), `cats=${stats.cats}`);
+  check('DOM：初始无猫、统计 0/6、无错误提示', stats.cats === '0/6' && !cells.some(c => c._classes.has('cat')) && msg.hidden === true, `cats=${stats.cats}`);
 
+  // 点击循环改为：空 → ✕ → 猫咪 → 空
   const c0 = cells[0];
   c0.fire('click');
-  check('点击一次 → 放置猫咪', c0._classes.has('cat') && stats.cats === '1/6', `cats=${stats.cats}`);
+  check('点击第一次 → 标记 ✕', c0._classes.has('mark') && !c0._classes.has('cat') && stats.cats === '0/6', `cats=${stats.cats}`);
   c0.fire('click');
-  check('再点一次 → 切换为 ✕ 排除', c0._classes.has('mark') && !c0._classes.has('cat') && stats.cats === '0/6', `cats=${stats.cats}`);
+  check('点击第二次 → 变成猫咪并自动选中', c0._classes.has('cat') && c0._classes.has('selected') && !c0._classes.has('mark') && stats.cats === '1/6' && btnAuto._classes.has('armed'), `cats=${stats.cats}`);
   c0.fire('click');
-  check('第三次点击 → 清空', !c0._classes.has('mark') && !c0._classes.has('cat'));
+  check('点击第三次 → 清空并取消选中', !c0._classes.has('mark') && !c0._classes.has('cat') && !c0._classes.has('selected') && stats.cats === '0/6' && !btnAuto._classes.has('armed'));
   c0.fire('contextmenu');
   check('右键 → 标记 ✕', c0._classes.has('mark'));
   c0.fire('contextmenu');
   check('右键再点 → 取消 ✕', !c0._classes.has('mark'));
 
-  // 冲突检测：同一区域内两只猫
-  const dupIdx = regs.findIndex((r, i) => regs.indexOf(r) !== i);
-  const firstIdx = regs.indexOf(regs[dupIdx]);
-  cells[firstIdx].fire('click');
-  cells[dupIdx].fire('click');
-  check('同区域两只猫 → 同时标红冲突', cells[firstIdx]._classes.has('conflict') && cells[dupIdx]._classes.has('conflict') && stats.cats === '2/6');
-  // 撤销
-  stage.actions.children[0].children[0].fire('click');
-  check('撤销 → 回到上一状态且冲突消失', !cells[dupIdx]._classes.has('cat') && !cells[firstIdx]._classes.has('conflict') && stats.cats === '1/6', `cats=${stats.cats}`);
+  // 一键打叉：未选中猫咪时不改棋盘
+  btnAuto.fire('click');
+  check('未选中猫咪时「一键打叉」不改棋盘', cells.every(c => !c._classes.has('cat') && !c._classes.has('mark')));
+
+  // 一键打叉：选中的猫在左上角 (0,0) → 同行 5 格 + 同列 5 格 + 斜邻 (1,1) 1 格 = 11 格
+  c0.fire('click'); c0.fire('click');
+  check('放猫后功能键进入可用态', btnAuto._classes.has('armed') && c0._classes.has('selected'));
+  btnAuto.fire('click');
+  const expectMark = i => i !== 0 && (rowOf(i) === 0 || colOf(i) === 0 || (rowOf(i) <= 1 && colOf(i) <= 1));
+  check('「一键打叉」：同行、同列、周围 8 格全部标 ✕', cells.every((c, i) => expectMark(i) ? c._classes.has('mark') : !c._classes.has('mark')) && cells[0]._classes.has('cat'));
+  check('「一键打叉」：6 阶角格共标记 11 格', cells.filter(c => c._classes.has('mark')).length === 11, `marks=${cells.filter(c => c._classes.has('mark')).length}`);
+  btnUndo.fire('click');
+  check('撤销「一键打叉」→ 一次性恢复所有 ✕', cells.every((c, i) => i === 0 ? c._classes.has('cat') : !c._classes.has('mark')) && stats.cats === '1/6');
+
+  // 同一行两只猫：冲突高亮 + 文字错误提示
+  cells[1].fire('click'); cells[1].fire('click');
+  check('同一行两只猫 → 两只猫都标红冲突', cells[0]._classes.has('conflict') && cells[1]._classes.has('conflict') && stats.cats === '2/6');
+  check('同一行两只猫 → 显示错误提示', msg.hidden === false && /第 1 行有 2 只猫咪/.test(msg.textContent), msg.textContent);
+
+  // 点击另一只猫：先选中，再点才移除
+  cells[0].fire('click');
+  check('点击另一只猫咪 → 切换选中且不移除', cells[0]._classes.has('selected') && cells[0]._classes.has('cat') && !cells[1]._classes.has('selected') && cells[1]._classes.has('cat') && stats.cats === '2/6');
+  btnAuto.fire('click');
+  check('「一键打叉」不覆盖其它猫咪', cells[1]._classes.has('cat') && cells[2]._classes.has('mark') && cells[N]._classes.has('mark') && cells[N + 1]._classes.has('mark'));
+  check('一键打叉后冲突提示仍在', msg.hidden === false && /第 1 行有 2 只猫咪/.test(msg.textContent));
+  btnUndo.fire('click');
+  check('撤销冲突状态下的一键打叉', !cells[2]._classes.has('mark') && !cells[N]._classes.has('mark') && cells[1]._classes.has('cat'));
+  cells[0].fire('click');
+  check('再次点击已选中的猫咪 → 移除并消除冲突提示', !cells[0]._classes.has('cat') && stats.cats === '1/6' && !cells[0]._classes.has('conflict') && !cells[1]._classes.has('conflict') && msg.hidden === true, `msg=${msg.hidden}:${msg.textContent}`);
 
   // 重新开始：清空但保留同一题
-  stage.actions.children[0].children[2].fire('click');
-  check('重新开始 → 清空棋盘并保留原分区', cells.every(c => !c._classes.has('cat') && !c._classes.has('mark')) && cells.every((c, i) => +c.dataset.region === regs[i]) && stats.cats === '0/6');
+  btnReset.fire('click');
+  check('重新开始 → 清空棋盘并保留原分区', cells.every(c => !c._classes.has('cat') && !c._classes.has('mark')) && cells.every((c, i) => +c.dataset.region === regs[i]) && stats.cats === '0/6' && msg.hidden === true && !btnAuto._classes.has('armed'));
+
+  // 整行全 ✕ 没有猫 → 死行错误提示；补上猫后提示消失
+  for (let c = 0; c < N; c++) cells[c].fire('click');
+  check('整行全 ✕ 且没有猫 → 提示死行错误', msg.hidden === false && /第 1 行已全部打满 ✕/.test(msg.textContent), msg.textContent);
+  check('死行 → 该行格子标红 dead，其余不受影响', cells.slice(0, N).every(c => c._classes.has('dead')) && cells.slice(N).every(c => !c._classes.has('dead')));
+  cells[2].fire('click');   // ✕ → 猫咪（第 1 行第 3 列）
+  check('死行补上猫咪 → 提示与标红消失，且新猫自动选中', msg.hidden === true && cells.slice(0, N).every(c => !c._classes.has('dead')) && cells[2]._classes.has('cat') && cells[2]._classes.has('selected'), `msg=${msg.hidden}:${msg.textContent}`);
+  btnAuto.fire('click');
+  check('从 ✕ 切换成猫咪后同样可一键打叉', cells[0]._classes.has('mark') && cells[1]._classes.has('mark') && cells[3]._classes.has('mark') && cells[2]._classes.has('cat') && cells[N + 1]._classes.has('mark') && cells[N + 2]._classes.has('mark') && cells[N + 3]._classes.has('mark'));
+
+  // 整列全 ✕ 没有猫 → 死列错误提示
+  btnReset.fire('click');
+  for (let r = 0; r < N; r++) cells[r * N].fire('click');
+  check('整列全 ✕ 且没有猫 → 提示死列错误', msg.hidden === false && /第 1 列已全部打满 ✕/.test(msg.textContent), msg.textContent);
+  check('死列 → 该列格子标红 dead', cells.filter((c, i) => i % N === 0).every(c => c._classes.has('dead')));
 
   // 换一题：新分区仍唯一可解
-  stage.actions.children[0].children[3].fire('click');
+  btnNew.fire('click');
   const regs2 = cells.map(c => +c.dataset.region);
-  check('换一题 → 生成不同分区并清空', regs2.join(',') !== regs.join(',') && stats.cats === '0/6');
+  check('换一题 → 生成不同分区并清空', regs2.join(',') !== regs.join(',') && stats.cats === '0/6' && msg.hidden === true);
   check('换一题后的题目仍唯一可解', refQueensCount(regs2, N, 2) === 1 && algo.regionsConnected(regs2, N));
 
   // 提示 ×6 → 通关
   const beforeWins = wins.length;
-  for (let k = 0; k < N; k++) stage.actions.children[0].children[1].fire('click');
+  for (let k = 0; k < N; k++) btnHint.fire('click');
   check('连续提示 6 次 → 自动通关', wins.length === beforeWins + 1, `wins=${wins.length - beforeWins}`);
   const w = wins[wins.length - 1];
   check('胜利记录含用时与提示次数', !!w && w.stats && typeof w.stats.time === 'number' && w.stats.hints === 6, JSON.stringify(w && w.stats));
@@ -828,11 +869,11 @@ function testQueens() {
   const st3 = makeStage(); const stats3 = {};
   const inst3 = g3.init(st3, 'easy', { setStat(k, v) { stats3[k] = v; }, onWin() {} });
   const cells3 = st3.board.children[0].children[0].children;
-  cells3[3].fire('click');
+  cells3[3].fire('click'); cells3[3].fire('click');   // ✕ → 猫咪
   check('键盘测试前已有 1 只猫', stats3.cats === '1/6', `cats=${stats3.cats}`);
   env3.document.fire('keydown', { key: 'z', ctrlKey: true });
-  check('Ctrl+Z 可撤销放猫', stats3.cats === '0/6' && !cells3[3]._classes.has('cat'), `cats=${stats3.cats}`);
-  cells3[3].fire('click');
+  check('Ctrl+Z 可撤销放猫（退回 ✕）', stats3.cats === '0/6' && !cells3[3]._classes.has('cat') && cells3[3]._classes.has('mark'), `cats=${stats3.cats}`);
+  cells3[3].fire('click');   // ✕ → 猫咪
   const bd = new Elem('div'); bd.id = 'modalBackdrop'; bd.hidden = false;
   env3.document.querySelector = (sel) => sel === '#modalBackdrop' ? bd : null;
   env3.document.fire('keydown', { key: 'z', ctrlKey: true });

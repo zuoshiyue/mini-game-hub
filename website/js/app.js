@@ -20,7 +20,7 @@
   const actionRow = $('#actionRow');
 
   /* ---------- 首页游戏卡片 ---------- */
-  const order = ['sudoku', 'minesweeper', 'sokoban', '2048'];
+  const order = ['sudoku', 'queens', 'minesweeper', 'sokoban', '2048'];
   order.forEach((id, i) => {
     const g = H.games[id];
     if (!g) return;
@@ -118,12 +118,13 @@
     let item = statRow.querySelector(`[data-stat="${key}"]`);
     const labels = {
       time: '用时', mistakes: '错误', progress: '进度', mines: '剩余雷',
-      opened: '已揭开', moves: '步数', pushes: '推动', score: '分数', best: '最高', target: '目标'
+      opened: '已揭开', moves: '步数', pushes: '推动', score: '分数', best: '最高', target: '目标',
+      cats: '已放猫咪', hints: '提示'
     };
     if (!item) {
       item = el('div', 'stat');
       item.dataset.stat = key;
-      const accent = (key === 'score' || key === 'target' || key === 'best' || key === 'mines') ? ' accent' : '';
+      const accent = (key === 'score' || key === 'target' || key === 'best' || key === 'mines' || key === 'cats') ? ' accent' : '';
       item.innerHTML = `<div class="stat-label">${labels[key] || key}</div><div class="stat-value${accent}">${value}</div>`;
       statRow.appendChild(item);
     } else {
@@ -209,7 +210,7 @@
     winTimer = setTimeout(() => {
       winTimer = null;
       const statsHtml = Object.entries(info.stats || {}).map(([k, v]) => {
-        const names = { time: '用时', moves: '步数', pushes: '推动', mistakes: '错误', score: '分数' };
+        const names = { time: '用时', moves: '步数', pushes: '推动', mistakes: '错误', score: '分数', hints: '提示', cats: '猫咪' };
         const val = k === 'time' ? v + 's' : v;
         return `<div class="win-stat"><b>${val}</b><span>${names[k] || k}</span></div>`;
       }).join('');
@@ -246,7 +247,7 @@
       const [gid, lid] = k.split(':');
       const g = H.games[gid];
       const lvl = g?.levels.find(l => l.id === lid);
-      const names = { time: '用时', moves: '步数', pushes: '推动', mistakes: '错误', score: '分数' };
+      const names = { time: '用时', moves: '步数', pushes: '推动', mistakes: '错误', score: '分数', hints: '提示', cats: '猫咪' };
       const detail = Object.entries(v).filter(([kk]) => kk !== 'at').map(([kk, vv]) => `${names[kk] || kk} ${kk === 'time' ? vv + 's' : vv}`).join(' · ');
       const date = v.at ? new Date(v.at).toLocaleDateString('zh-CN') : '—';
       return `<tr><td>${g?.name || gid} · ${lvl?.label || lid}</td><td class="mono">${detail}</td><td>${date}</td></tr>`;

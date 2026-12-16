@@ -722,6 +722,19 @@ function test2048() {
   check('80 次滑动：总和增量只能是 0/2/4（合并守恒 + 新块）', sumOk);
   check('方块数不超过 16', countOk);
   inst.destroy();
+
+  // 4) 档位与超大数字配色
+  const lvIds = g.levels.map(l => l.id).join(',');
+  const endlessLv = g.levels.find(l => l.id === 'endless');
+  check('2048 提供「无限」档位且不设目标', lvIds === 'easy,normal,hard,endless' && !!endlessLv && endlessLv.label === '无限' && endlessLv.target == null,
+    `levels=${lvIds}, endless=${JSON.stringify(endlessLv)}`);
+  check('其余三档目标保持 128 / 2048 / 4096',
+    g.levels[0].target === 128 && g.levels[1].target === 2048 && g.levels[2].target === 4096);
+  check('colorFor：常规数字配色不变，2^21 以上仍有稳定亮色',
+    algo.colorFor(2) === '#2a3142' && algo.colorFor(8192) === '#ff7b72' &&
+    algo.colorFor(16384) === '#ff9bce' && algo.colorFor(2097152).startsWith('hsl(') &&
+    algo.colorFor(2097152) !== algo.colorFor(4194304),
+    `2^21=${algo.colorFor(2097152)}, 2^22=${algo.colorFor(4194304)}`);
 }
 
 /* ============================================================
@@ -988,6 +1001,84 @@ async function testInteractions() {
     flush();
     check('重开后不再补弹结算层', overlap() === 0, `overlay=${overlap()}`);
     check('重开后不误记一次通关', wins.length === 0, `wins=${wins.length}`);
+    inst.destroy();
+  }
+
+  /* ---- 5.1b 2048 无限模式：无目标、可超过 128 继续合，直到棋盘卡死才结算，不计通关 ---- */
+  {
+    const env = makeEnv(2);
+    let seq = 0; const timers = new Map();
+    env.sandbox.setTimeout = (fn, ms) => { const id = ++seq; timers.set(id, { fn }); return id; };
+    env.sandbox.clearTimeout = (id) => { timers.delete(id); };
+    const flush = () => { const list = [...timers.values()]; timers.clear(); for (const t of list) t.fn(); };
+    env.load('js/games/game2048.js');
+    const g = env.Hub.games['2048'];
+    const stage = makeStage(); const stats = {}; const wins = [];
+    const inst = g.init(stage, 'endless', { setStat(k, v) { stats[k] = v; }, onWin(o) { wins.push(o); } });
+    const wrap = stage.board.children[0];
+    const tiles = () => wrap.children.filter(c => c._classes.has('tile2048'));
+    const snap = () => tiles().map(c => c.textContent + '@' + c.style.left + ',' + c.style.top).sort().join('|');
+    const maxTile = () => Math.max(0, ...tiles().map(c => +c.textContent));
+    const press = (key) => env.document.fire('keydown', { key });
+    const overlayEl = () => wrap.children.find(c => c._classes.has('board-2048-overlay'));
+    const actions = stage.actions.children[0];
+
+    check('无限模式：初始 2 个方块，统计显示「最大方块」且没有「目标」',
+      tiles().length === 2 && stats.target === undefined && stats.max === String(maxTile()),
+      JSON.stringify({ tiles: tiles().length, target: stats.target, max: stats.max }));
+    check('无限模式：初始不挂结算定时器、无结算层', timers.size === 0 && !overlayEl());
+
+    const cyc = ['ArrowLeft', 'ArrowDown', 'ArrowRight', 'ArrowDown'];
+    let moves = 0, prematureTimer = false, sawOver128 = false, earlyWin = false;
+    for (let step = 0; step < 600; step++) {
+      let did = false;
+      for (const k of [cyc[moves % 4], 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) {
+        const before = snap();
+        press(k);
+        if (snap() !== before) { moves++; did = true; break; }
+      }
+      if (!did) break;
+      if (!sawOver128) {
+        if (maxTile() >= 128) sawOver128 = true;
+        else if (timers.size > 0 || overlayEl() || wins.length) prematureTimer = true;   // 未到结算条件就通关/弹层
+      }
+      if (wins.length) earlyWin = true;
+    }
+    check('无限模式：合成 128 后不会通关，仍可继续合并到更大数字',
+      sawOver128 && moves > 100 && maxTile() >= 256 && !prematureTimer && !earlyWin && timers.size === 1 && !overlayEl(),
+      `moves=${moves}, max=${maxTile()}, timers=${timers.size}, premature=${prematureTimer}, wins=${wins.length}`);
+    check('无限模式：进行中实时统计分数、最高分与最大方块',
+      stats.score === String(tiles().length ? +stats.score : 0) && +stats.score > 0 &&
+      stats.best === stats.score && stats.max === String(maxTile()),
+      JSON.stringify({ score: stats.score, best: stats.best, max: stats.max, realMax: maxTile() }));
+    flush();
+    const ov = overlayEl();
+    const ovHtml = ov ? ov.innerHTML : '';
+    check('无限模式：棋盘卡死后才弹出本局结算', !!ov && timers.size === 0 && ovHtml.includes('本局结束') &&
+      ovHtml.includes(`得分 ${stats.score}`) && ovHtml.includes(`最大方块 ${maxTile()}`) && ovHtml.includes('新纪录'),
+      ovHtml.replace(/\s+/g, ' ').slice(0, 160));
+    check('无限模式：卡死不记为一次通关，也不触发通关弹层', wins.length === 0 && env.Hub.store.read().wins == null,
+      `wins=${wins.length}, storeWins=${env.Hub.store.read().wins}`);
+    const savedBest = env.Hub.store.read().best2048 && env.Hub.store.read().best2048.endless;
+    check('无限模式：最高分按档位单独保存在 best2048.endless', +savedBest === +stats.score, `best2048.endless=${savedBest}, score=${stats.score}`);
+
+    // 卡死后可撤销一步回到活局，结算层随之消失且可继续走
+    const beforeUndoSnap = snap(), beforeUndoScore = stats.score;
+    actions.children[0].fire('click');              // 「撤销」
+    check('无限模式：结算后可撤销回到上一步并继续游戏', !overlayEl() && snap() !== beforeUndoSnap && stats.score !== beforeUndoScore,
+      `score ${beforeUndoScore} -> ${stats.score}`);
+    const beforeMove = snap();
+    let resumed = false;
+    for (const k of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) {
+      press(k);
+      if (snap() !== beforeMove) { resumed = true; break; }
+    }
+    check('无限模式：撤销后仍可继续滑动合并', resumed);
+
+    // 重开：保留历史最高分，分数归零，最大方块回到初始值
+    actions.children[1].fire('click');              // 「重新开始」
+    check('无限模式：重开后分数清零、保留历史最高分', stats.score === '0' && +stats.best === +savedBest && timers.size === 0 && !overlayEl(),
+      JSON.stringify({ score: stats.score, best: stats.best, saved: savedBest }));
     inst.destroy();
   }
 

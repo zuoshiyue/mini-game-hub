@@ -114,12 +114,13 @@
     name: '滑动拼图',
     en: 'SLIDE PUZZLE',
     color: 'var(--c-sliding)',
-    desc: '点击或滑动空格旁的方块，把 1 到 15 按顺序排好，空格留在右下角。3×3、4×4、5×5 三档。',
+    desc: '点击或滑动空格旁的方块，把 1 到 15 按顺序排好，空格留在右下角。3×3、4×4、5×5 三档，每块都是一张高清照片的一部分。',
     levels: LEVELS,
     rules: [
       '点击与空格相邻的方块，它会滑入空格；不相邻的方块无法移动。',
       '桌面端可用方向键 / WASD：方向表示方块滑动的方向；手机上在棋盘上朝该方向滑动即可。',
       '把数字 1 排到左上角，按从左到右、从上到下递增排列，空格留在右下角即通关。',
+      '每个方块是一张高清照片的一部分：方块归位后照片会完整拼合。「🖼 换图」从免费图库换一张照片重新开始。',
       '每一局都由「从复原状态随机走步」打乱，保证一定有解。',
       '「撤销」回退一步；「重新打乱」换一局新排列。用时与步数越少越好。'
     ],
@@ -130,12 +131,17 @@
       const level = LEVELS.find(l => l.id === levelId) || LEVELS[0];
       const N = level.size;
       const timer = H.Timer(sec => ctx.setStat('time', H.fmtTime(sec)));
+      const photos = (H.photos && H.photos.all) ? H.photos.all() : [];
+      let photo = photos.length ? H.photos.pickRandom() : null;
 
       const wrap = H.el('div', 'sliding-wrap');
       const board = H.el('div', 'board-sliding');
       board.style.setProperty('--n', String(N));
       board.style.setProperty('--fs', N === 3 ? '14cqw' : N === 4 ? '8.8cqw' : '6.2cqw');
       wrap.appendChild(board);
+      const credit = H.el('div', 'slide-credit');
+      credit.hidden = true;
+      wrap.appendChild(credit);
       stage.board.innerHTML = '';
       stage.board.appendChild(wrap);
 
@@ -158,13 +164,50 @@
       let tiles = [], tileEls = new Map(), history = [], moves = 0, won = false;
       let shakeTimer = null;
 
+      function photoLabel() {
+        if (!photo) return '';
+        return (H.photos && H.photos.title ? H.photos.title(photo) : '') || photo.author || ('#' + photo.id);
+      }
+
+      function applyPhoto() {
+        const on = !!photo && photos.length > 0;
+        board.classList.toggle('has-photo', on);
+        if (on) {
+          board.dataset.photo = photo.file;
+          const esc = H.esc || (s => String(s));
+          const title = esc(photoLabel());
+          const author = esc(photo.author || 'Unknown');
+          const page = esc(photo.page || 'https://picsum.photos');
+          credit.innerHTML = '照片：<a href="' + page + '" target="_blank" rel="noopener">' + title + '</a>' +
+            ' · 摄影 ' + author +
+            ' · 素材 <a href="https://picsum.photos" target="_blank" rel="noopener">Lorem Picsum</a> / Unsplash';
+          credit.hidden = false;
+        } else {
+          delete board.dataset.photo;
+          credit.innerHTML = '';
+          credit.hidden = true;
+        }
+      }
+
       function buildTiles() {
         tileEls.forEach(el => el.remove());
         tileEls = new Map();
         for (let v = 1; v < N * N; v++) {
           const el = H.el('button', 'slide-tile tone-' + ((v - 1) % 6));
           el.type = 'button';
-          el.textContent = String(v);
+          // 目标格坐标：照片模式下每块显示原图对应的一块切片（--gx/--gy 为背景定位百分比）
+          const gr = ((v - 1) / N) | 0, gc = (v - 1) % N;
+          el.dataset.gc = String(gc);
+          el.dataset.gr = String(gr);
+          // 背景百分比定位：容器比图小，P% 表示「图对齐到容器 P% 处」，
+          // 因此第 gc 列应取 gc/(N-1)*100%，而不是按 -100% 平移
+          const gx = N > 1 ? (gc / (N - 1)) * 100 : 0;
+          const gy = N > 1 ? (gr / (N - 1)) * 100 : 0;
+          el.style.setProperty('--gx', gx.toFixed(4) + '%');
+          el.style.setProperty('--gy', gy.toFixed(4) + '%');
+          // 背景图用相对页面路径（内联样式），避免 CSS 自定义属性里的 url() 相对样式表解析
+          if (photo && photos.length) el.style.backgroundImage = 'url("' + photo.file + '")';
+          el.innerHTML = '<span class="slide-num">' + v + '</span>';
           el.addEventListener('click', () => {
             const idx = tiles.indexOf(v);
             if (idx >= 0) tryMove(idx);
@@ -256,6 +299,13 @@
         ctx.onWin({ stats, best, title: '拼图复原！', desc: `${N}×${N} 方块全部归位，共 ${moves} 步。` });
       }
 
+      function switchPhoto() {
+        if (photos.length < 2) { H.toast('图库里暂时只有一张照片，稍后会自动补充更多'); return; }
+        photo = H.photos.pickRandom(photo ? photo.file : null);
+        resetBoard(false);
+        H.toast('换了一张新图：' + photoLabel());
+      }
+
       function resetBoard(tip) {
         if (shakeTimer) { clearTimeout(shakeTimer); shakeTimer = null; }
         timer.stop();
@@ -264,6 +314,7 @@
         history = [];
         moves = 0;
         tiles = shuffle(N);
+        applyPhoto();
         buildTiles();
         refreshStats();
         render();
@@ -315,6 +366,7 @@
       };
       mk('↶ 撤销', undo);
       mk('🔀 重新打乱', () => resetBoard(true), 'primary');
+      mk('🖼 换图', switchPhoto);
       stage.actions.appendChild(actions);
 
       resetBoard(false);

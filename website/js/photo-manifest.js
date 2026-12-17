@@ -1,51 +1,6 @@
 /* 自动生成，请勿手工编辑：由 tools/fetch_photos.mjs 维护 */
 window.MH_PHOTOS = [
   {
-    "id": "169",
-    "title": "草地小狗",
-    "file": "assets/photos/photo-169.webp",
-    "thumb": "assets/photos/photo-169-t.webp",
-    "author": "Noel Lopez",
-    "page": "https://unsplash.com/photos/BjelfpszQDw",
-    "source": "https://picsum.photos/id/169",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16",
-    "cat": "动物"
-  },
-  {
-    "id": "292",
-    "title": "香料浆果",
-    "file": "assets/photos/photo-292.webp",
-    "thumb": "assets/photos/photo-292-t.webp",
-    "author": "Webvilla",
-    "page": "https://unsplash.com/photos/hv1MrBzGGNY",
-    "source": "https://picsum.photos/id/292",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16",
-    "cat": "美食"
-  },
-  {
-    "id": "63",
-    "title": "红底咖啡",
-    "file": "assets/photos/photo-63.webp",
-    "thumb": "assets/photos/photo-63-t.webp",
-    "author": "Justin Leibow",
-    "page": "https://unsplash.com/photos/ZJsseAxEcqM",
-    "source": "https://picsum.photos/id/63",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16",
-    "cat": "美食"
-  },
-  {
     "id": "24",
     "title": "摊开的书",
     "file": "assets/photos/photo-24.webp",
@@ -719,6 +674,51 @@ window.MH_PHOTOS = [
     "tw": 480,
     "th": 480,
     "added": "2026-12-16"
+  },
+  {
+    "id": "45",
+    "title": "街头嘟嘟车",
+    "cat": "器物",
+    "file": "assets/photos/photo-45.webp",
+    "thumb": "assets/photos/photo-45-t.webp",
+    "author": "Alan Haverty",
+    "page": "https://unsplash.com/photos/-XA-fTYYfV0",
+    "source": "https://picsum.photos/id/45",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-17"
+  },
+  {
+    "id": "785",
+    "title": "手捧苔藓球",
+    "cat": "自然",
+    "file": "assets/photos/photo-785.webp",
+    "thumb": "assets/photos/photo-785-t.webp",
+    "author": "Jean Lakosnyk",
+    "page": "https://unsplash.com/photos/N9yFjkDc0vA",
+    "source": "https://picsum.photos/id/785",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-17"
+  },
+  {
+    "id": "1040",
+    "title": "山林城堡",
+    "cat": "建筑",
+    "file": "assets/photos/photo-1040.webp",
+    "thumb": "assets/photos/photo-1040-t.webp",
+    "author": "Rachel Davis",
+    "page": "https://unsplash.com/photos/tn2rBnvIl9I",
+    "source": "https://picsum.photos/id/1040",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-17"
   }
 ];
-window.MH_PHOTO_META = {"source":"Lorem Picsum","sourceUrl":"https://picsum.photos","license":"Unsplash License","licenseUrl":"https://unsplash.com/license","licenseNote":"图片来自 Unsplash 摄影师并经 Lorem Picsum 分发，遵循 Unsplash License：可免费用于商业与非商业用途，无需事先许可；建议保留摄影师署名。","updated":"2026-12-16T05:33:50.436Z"};
+window.MH_PHOTO_META = {"source":"Lorem Picsum","sourceUrl":"https://picsum.photos","license":"Unsplash License","licenseUrl":"https://unsplash.com/license","licenseNote":"图片来自 Unsplash 摄影师并经 Lorem Picsum 分发，遵循 Unsplash License：可免费用于商业与非商业用途，无需事先许可；建议保留摄影师署名。","updated":"2026-12-17T09:57:13.591Z"};

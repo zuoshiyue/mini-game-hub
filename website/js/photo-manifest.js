@@ -1,51 +1,6 @@
 /* 自动生成，请勿手工编辑：由 tools/fetch_photos.mjs 维护 */
 window.MH_PHOTOS = [
   {
-    "id": "24",
-    "title": "摊开的书",
-    "file": "assets/photos/photo-24.webp",
-    "thumb": "assets/photos/photo-24-t.webp",
-    "author": "Alejandro Escamilla",
-    "page": "https://unsplash.com/photos/cZhUxIQjILg",
-    "source": "https://picsum.photos/id/24",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16",
-    "cat": "器物"
-  },
-  {
-    "id": "250",
-    "title": "复古相机",
-    "file": "assets/photos/photo-250.webp",
-    "thumb": "assets/photos/photo-250-t.webp",
-    "author": "Nicola Perantoni",
-    "page": "https://unsplash.com/photos/irUQaBK3ydI",
-    "source": "https://picsum.photos/id/250",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16",
-    "cat": "器物"
-  },
-  {
-    "id": "39",
-    "title": "极简耳机",
-    "file": "assets/photos/photo-39.webp",
-    "thumb": "assets/photos/photo-39-t.webp",
-    "author": "Luke Chesser",
-    "page": "https://unsplash.com/photos/pFqrYbhIAXs",
-    "source": "https://picsum.photos/id/39",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16",
-    "cat": "器物"
-  },
-  {
     "id": "318",
     "title": "埃菲尔铁塔",
     "file": "assets/photos/photo-318.webp",
@@ -719,6 +674,51 @@ window.MH_PHOTOS = [
     "tw": 480,
     "th": 480,
     "added": "2026-12-17"
+  },
+  {
+    "id": "104",
+    "title": "捕梦网",
+    "cat": "器物",
+    "file": "assets/photos/photo-104.webp",
+    "thumb": "assets/photos/photo-104-t.webp",
+    "author": "Dyaa Eldin",
+    "page": "https://unsplash.com/photos/2fl-ocJ5MOA",
+    "source": "https://picsum.photos/id/104",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-18"
+  },
+  {
+    "id": "553",
+    "title": "秋日长椅",
+    "cat": "自然",
+    "file": "assets/photos/photo-553.webp",
+    "thumb": "assets/photos/photo-553-t.webp",
+    "author": "Rula Sibai",
+    "page": "https://unsplash.com/photos/nIkuMWT4Imc",
+    "source": "https://picsum.photos/id/553",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-18"
+  },
+  {
+    "id": "530",
+    "title": "玻璃碗多肉",
+    "cat": "器物",
+    "file": "assets/photos/photo-530.webp",
+    "thumb": "assets/photos/photo-530-t.webp",
+    "author": "Jeff Sheldon",
+    "page": "https://unsplash.com/photos/rDLBArZUl1c",
+    "source": "https://picsum.photos/id/530",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-18"
   }
 ];
-window.MH_PHOTO_META = {"source":"Lorem Picsum","sourceUrl":"https://picsum.photos","license":"Unsplash License","licenseUrl":"https://unsplash.com/license","licenseNote":"图片来自 Unsplash 摄影师并经 Lorem Picsum 分发，遵循 Unsplash License：可免费用于商业与非商业用途，无需事先许可；建议保留摄影师署名。","updated":"2026-12-17T09:57:13.591Z"};
+window.MH_PHOTO_META = {"source":"Lorem Picsum","sourceUrl":"https://picsum.photos","license":"Unsplash License","licenseUrl":"https://unsplash.com/license","licenseNote":"图片来自 Unsplash 摄影师并经 Lorem Picsum 分发，遵循 Unsplash License：可免费用于商业与非商业用途，无需事先许可；建议保留摄影师署名。","updated":"2026-12-18T09:42:30.565Z"};

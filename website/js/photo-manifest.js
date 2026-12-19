@@ -1,51 +1,6 @@
 /* 自动生成，请勿手工编辑：由 tools/fetch_photos.mjs 维护 */
 window.MH_PHOTOS = [
   {
-    "id": "318",
-    "title": "埃菲尔铁塔",
-    "file": "assets/photos/photo-318.webp",
-    "thumb": "assets/photos/photo-318-t.webp",
-    "author": "Louis Pellissier",
-    "page": "https://unsplash.com/photos/wJ2SaSiL5FA",
-    "source": "https://picsum.photos/id/318",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16",
-    "cat": "建筑"
-  },
-  {
-    "id": "436",
-    "title": "金门大桥",
-    "file": "assets/photos/photo-436.webp",
-    "thumb": "assets/photos/photo-436-t.webp",
-    "author": "Lucas Theis",
-    "page": "https://unsplash.com/photos/MO-30jajbrM",
-    "source": "https://picsum.photos/id/436",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16",
-    "cat": "建筑"
-  },
-  {
-    "id": "1062",
-    "title": "裹毯子的巴哥",
-    "cat": "动物",
-    "file": "assets/photos/photo-1062.webp",
-    "thumb": "assets/photos/photo-1062-t.webp",
-    "author": "Matthew Wiebe",
-    "page": "https://unsplash.com/photos/2Ts5HnA67k8",
-    "source": "https://picsum.photos/id/1062",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16"
-  },
-  {
     "id": "437",
     "title": "街角红砖楼",
     "cat": "建筑",
@@ -719,6 +674,51 @@ window.MH_PHOTOS = [
     "tw": 480,
     "th": 480,
     "added": "2026-12-18"
+  },
+  {
+    "id": "239",
+    "title": "手捧蒲公英",
+    "cat": "器物",
+    "file": "assets/photos/photo-239.webp",
+    "thumb": "assets/photos/photo-239-t.webp",
+    "author": "Coley Christine",
+    "page": "https://unsplash.com/photos/GyvMk5pPDXI",
+    "source": "https://picsum.photos/id/239",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-19"
+  },
+  {
+    "id": "328",
+    "title": "高空缆车",
+    "cat": "建筑",
+    "file": "assets/photos/photo-328.webp",
+    "thumb": "assets/photos/photo-328-t.webp",
+    "author": "Nathalie Gouzée",
+    "page": "https://unsplash.com/photos/hSeq6sn2HeE",
+    "source": "https://picsum.photos/id/328",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-19"
+  },
+  {
+    "id": "312",
+    "title": "蜂蜜茶",
+    "cat": "美食",
+    "file": "assets/photos/photo-312.webp",
+    "thumb": "assets/photos/photo-312-t.webp",
+    "author": "Sonja Langford",
+    "page": "https://unsplash.com/photos/RQHzRELE2Ss",
+    "source": "https://picsum.photos/id/312",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-19"
   }
 ];
-window.MH_PHOTO_META = {"source":"Lorem Picsum","sourceUrl":"https://picsum.photos","license":"Unsplash License","licenseUrl":"https://unsplash.com/license","licenseNote":"图片来自 Unsplash 摄影师并经 Lorem Picsum 分发，遵循 Unsplash License：可免费用于商业与非商业用途，无需事先许可；建议保留摄影师署名。","updated":"2026-12-18T09:42:30.565Z"};
+window.MH_PHOTO_META = {"source":"Lorem Picsum","sourceUrl":"https://picsum.photos","license":"Unsplash License","licenseUrl":"https://unsplash.com/license","licenseNote":"图片来自 Unsplash 摄影师并经 Lorem Picsum 分发，遵循 Unsplash License：可免费用于商业与非商业用途，无需事先许可；建议保留摄影师署名。","updated":"2026-12-19T09:19:11.198Z"};

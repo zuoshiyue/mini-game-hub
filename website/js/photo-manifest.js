@@ -1,51 +1,6 @@
 /* 自动生成，请勿手工编辑：由 tools/fetch_photos.mjs 维护 */
 window.MH_PHOTOS = [
   {
-    "id": "437",
-    "title": "街角红砖楼",
-    "cat": "建筑",
-    "file": "assets/photos/photo-437.webp",
-    "thumb": "assets/photos/photo-437-t.webp",
-    "author": "Bonnie Meisels",
-    "page": "https://unsplash.com/photos/Y5uyOoct2pg",
-    "source": "https://picsum.photos/id/437",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16"
-  },
-  {
-    "id": "639",
-    "title": "蓝天摩天轮",
-    "cat": "器物",
-    "file": "assets/photos/photo-639.webp",
-    "thumb": "assets/photos/photo-639-t.webp",
-    "author": "Ilya",
-    "page": "https://unsplash.com/photos/D62hQefhteg",
-    "source": "https://picsum.photos/id/639",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16"
-  },
-  {
-    "id": "977",
-    "title": "苔藓小蘑菇",
-    "cat": "自然",
-    "file": "assets/photos/photo-977.webp",
-    "thumb": "assets/photos/photo-977-t.webp",
-    "author": "Manuel Barroso Parejo",
-    "page": "https://unsplash.com/photos/M9F8VR0jEPM",
-    "source": "https://picsum.photos/id/977",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16"
-  },
-  {
     "id": "1020",
     "title": "湖畔猕猴",
     "cat": "动物",
@@ -719,6 +674,51 @@ window.MH_PHOTOS = [
     "tw": 480,
     "th": 480,
     "added": "2026-12-19"
+  },
+  {
+    "id": "670",
+    "title": "红色有轨电车",
+    "cat": "器物",
+    "file": "assets/photos/photo-670.webp",
+    "thumb": "assets/photos/photo-670-t.webp",
+    "author": "Gabriel Garcia Marengo",
+    "page": "https://unsplash.com/photos/a9nu_KeLdm8",
+    "source": "https://picsum.photos/id/670",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-20"
+  },
+  {
+    "id": "508",
+    "title": "教堂拱顶",
+    "cat": "建筑",
+    "file": "assets/photos/photo-508.webp",
+    "thumb": "assets/photos/photo-508-t.webp",
+    "author": "Jeff Sheldon",
+    "page": "https://unsplash.com/photos/u3gES0SUsnI",
+    "source": "https://picsum.photos/id/508",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-20"
+  },
+  {
+    "id": "175",
+    "title": "黑色闹钟",
+    "cat": "器物",
+    "file": "assets/photos/photo-175.webp",
+    "thumb": "assets/photos/photo-175-t.webp",
+    "author": "petradr",
+    "page": "https://unsplash.com/photos/8hgm6mKK04U",
+    "source": "https://picsum.photos/id/175",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-20"
   }
 ];
-window.MH_PHOTO_META = {"source":"Lorem Picsum","sourceUrl":"https://picsum.photos","license":"Unsplash License","licenseUrl":"https://unsplash.com/license","licenseNote":"图片来自 Unsplash 摄影师并经 Lorem Picsum 分发，遵循 Unsplash License：可免费用于商业与非商业用途，无需事先许可；建议保留摄影师署名。","updated":"2026-12-19T09:19:11.198Z"};
+window.MH_PHOTO_META = {"source":"Lorem Picsum","sourceUrl":"https://picsum.photos","license":"Unsplash License","licenseUrl":"https://unsplash.com/license","licenseNote":"图片来自 Unsplash 摄影师并经 Lorem Picsum 分发，遵循 Unsplash License：可免费用于商业与非商业用途，无需事先许可；建议保留摄影师署名。","updated":"2026-12-20T09:27:59.425Z"};

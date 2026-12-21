@@ -1,51 +1,6 @@
 /* 自动生成，请勿手工编辑：由 tools/fetch_photos.mjs 维护 */
 window.MH_PHOTOS = [
   {
-    "id": "1020",
-    "title": "湖畔猕猴",
-    "cat": "动物",
-    "file": "assets/photos/photo-1020.webp",
-    "thumb": "assets/photos/photo-1020-t.webp",
-    "author": "Adam Willoughby-Knox",
-    "page": "https://unsplash.com/photos/_snqARKTgoc",
-    "source": "https://picsum.photos/id/1020",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16"
-  },
-  {
-    "id": "376",
-    "title": "黄色出租车",
-    "cat": "器物",
-    "file": "assets/photos/photo-376.webp",
-    "thumb": "assets/photos/photo-376-t.webp",
-    "author": "Andrew Ruiz",
-    "page": "https://unsplash.com/photos/bI2j1olMXUA",
-    "source": "https://picsum.photos/id/376",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16"
-  },
-  {
-    "id": "336",
-    "title": "系丝带的车把",
-    "cat": "器物",
-    "file": "assets/photos/photo-336.webp",
-    "thumb": "assets/photos/photo-336-t.webp",
-    "author": "Sylwia Bartyzel",
-    "page": "https://unsplash.com/photos/7_cSSarxoAA",
-    "source": "https://picsum.photos/id/336",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16"
-  },
-  {
     "id": "454",
     "title": "手持相机",
     "cat": "人物",
@@ -719,6 +674,51 @@ window.MH_PHOTOS = [
     "tw": 480,
     "th": 480,
     "added": "2026-12-20"
+  },
+  {
+    "id": "582",
+    "title": "赤狐特写",
+    "cat": "动物",
+    "file": "assets/photos/photo-582.webp",
+    "thumb": "assets/photos/photo-582-t.webp",
+    "author": "Levi Saunders",
+    "page": "https://unsplash.com/photos/NUMlxTPsznM",
+    "source": "https://picsum.photos/id/582",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-21"
+  },
+  {
+    "id": "946",
+    "title": "黄墙绿门",
+    "cat": "建筑",
+    "file": "assets/photos/photo-946.webp",
+    "thumb": "assets/photos/photo-946-t.webp",
+    "author": "Padurariu Alexandru",
+    "page": "https://unsplash.com/photos/2UE1givDiPM",
+    "source": "https://picsum.photos/id/946",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-21"
+  },
+  {
+    "id": "30",
+    "title": "复古马克杯",
+    "cat": "美食",
+    "file": "assets/photos/photo-30.webp",
+    "thumb": "assets/photos/photo-30-t.webp",
+    "author": "Shyamanta Baruah",
+    "page": "https://unsplash.com/photos/aeVA-j1y2BY",
+    "source": "https://picsum.photos/id/30",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-21"
   }
 ];
-window.MH_PHOTO_META = {"source":"Lorem Picsum","sourceUrl":"https://picsum.photos","license":"Unsplash License","licenseUrl":"https://unsplash.com/license","licenseNote":"图片来自 Unsplash 摄影师并经 Lorem Picsum 分发，遵循 Unsplash License：可免费用于商业与非商业用途，无需事先许可；建议保留摄影师署名。","updated":"2026-12-20T09:27:59.425Z"};
+window.MH_PHOTO_META = {"source":"Lorem Picsum","sourceUrl":"https://picsum.photos","license":"Unsplash License","licenseUrl":"https://unsplash.com/license","licenseNote":"图片来自 Unsplash 摄影师并经 Lorem Picsum 分发，遵循 Unsplash License：可免费用于商业与非商业用途，无需事先许可；建议保留摄影师署名。","updated":"2026-12-21T10:43:16.595Z"};

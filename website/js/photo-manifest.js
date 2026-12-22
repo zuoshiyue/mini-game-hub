@@ -1,51 +1,6 @@
 /* 自动生成，请勿手工编辑：由 tools/fetch_photos.mjs 维护 */
 window.MH_PHOTOS = [
   {
-    "id": "454",
-    "title": "手持相机",
-    "cat": "人物",
-    "file": "assets/photos/photo-454.webp",
-    "thumb": "assets/photos/photo-454-t.webp",
-    "author": "Mia Domenico",
-    "page": "https://unsplash.com/photos/1z1F5Qc30Bs",
-    "source": "https://picsum.photos/id/454",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16"
-  },
-  {
-    "id": "164",
-    "title": "运河与彩色房屋",
-    "cat": "建筑",
-    "file": "assets/photos/photo-164.webp",
-    "thumb": "assets/photos/photo-164-t.webp",
-    "author": "Linh Nguyen",
-    "page": "https://unsplash.com/photos/agkblvPff5U",
-    "source": "https://picsum.photos/id/164",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16"
-  },
-  {
-    "id": "219",
-    "title": "路上的花豹",
-    "cat": "动物",
-    "file": "assets/photos/photo-219.webp",
-    "thumb": "assets/photos/photo-219-t.webp",
-    "author": "Martyn Seddon",
-    "page": "https://unsplash.com/photos/7iB4OZDlRok",
-    "source": "https://picsum.photos/id/219",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16"
-  },
-  {
     "id": "237",
     "title": "木地板上的黑狗",
     "cat": "动物",
@@ -719,6 +674,51 @@ window.MH_PHOTOS = [
     "tw": 480,
     "th": 480,
     "added": "2026-12-21"
+  },
+  {
+    "id": "500",
+    "title": "云雾摩天楼",
+    "cat": "建筑",
+    "file": "assets/photos/photo-500.webp",
+    "thumb": "assets/photos/photo-500-t.webp",
+    "author": "Greg Shield",
+    "page": "https://unsplash.com/photos/JV4Ic7fSZbw",
+    "source": "https://picsum.photos/id/500",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-22"
+  },
+  {
+    "id": "577",
+    "title": "林间驯鹿",
+    "cat": "动物",
+    "file": "assets/photos/photo-577.webp",
+    "thumb": "assets/photos/photo-577-t.webp",
+    "author": "Thomas Lefebvre",
+    "page": "https://unsplash.com/photos/34mvN5nt1ls",
+    "source": "https://picsum.photos/id/577",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-22"
+  },
+  {
+    "id": "183",
+    "title": "复古面包车",
+    "cat": "器物",
+    "file": "assets/photos/photo-183.webp",
+    "thumb": "assets/photos/photo-183-t.webp",
+    "author": "müllermarc",
+    "page": "https://unsplash.com/photos/k7bQqdUf954",
+    "source": "https://picsum.photos/id/183",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-22"
   }
 ];
-window.MH_PHOTO_META = {"source":"Lorem Picsum","sourceUrl":"https://picsum.photos","license":"Unsplash License","licenseUrl":"https://unsplash.com/license","licenseNote":"图片来自 Unsplash 摄影师并经 Lorem Picsum 分发，遵循 Unsplash License：可免费用于商业与非商业用途，无需事先许可；建议保留摄影师署名。","updated":"2026-12-21T10:43:16.595Z"};
+window.MH_PHOTO_META = {"source":"Lorem Picsum","sourceUrl":"https://picsum.photos","license":"Unsplash License","licenseUrl":"https://unsplash.com/license","licenseNote":"图片来自 Unsplash 摄影师并经 Lorem Picsum 分发，遵循 Unsplash License：可免费用于商业与非商业用途，无需事先许可；建议保留摄影师署名。","updated":"2026-12-22T10:21:29.316Z"};

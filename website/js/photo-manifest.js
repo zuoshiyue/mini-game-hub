@@ -1,51 +1,6 @@
 /* 自动生成，请勿手工编辑：由 tools/fetch_photos.mjs 维护 */
 window.MH_PHOTOS = [
   {
-    "id": "593",
-    "title": "休憩的老虎",
-    "cat": "动物",
-    "file": "assets/photos/photo-593.webp",
-    "thumb": "assets/photos/photo-593-t.webp",
-    "author": "Paula Borowska",
-    "page": "https://unsplash.com/photos/OM7CvKnhjfs",
-    "source": "https://picsum.photos/id/593",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16"
-  },
-  {
-    "id": "815",
-    "title": "双手比心",
-    "cat": "人物",
-    "file": "assets/photos/photo-815.webp",
-    "thumb": "assets/photos/photo-815-t.webp",
-    "author": "Mayur Gala",
-    "page": "https://unsplash.com/photos/2PODhmrvLik",
-    "source": "https://picsum.photos/id/815",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16"
-  },
-  {
-    "id": "1084",
-    "title": "沙地骆驼",
-    "cat": "动物",
-    "file": "assets/photos/photo-1084.webp",
-    "thumb": "assets/photos/photo-1084-t.webp",
-    "author": "Jay Ruzesky",
-    "page": "https://unsplash.com/photos/h13Y8vyIXNU",
-    "source": "https://picsum.photos/id/1084",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16"
-  },
-  {
     "id": "655",
     "title": "蓝色面包车",
     "cat": "器物",
@@ -719,6 +674,51 @@ window.MH_PHOTOS = [
     "tw": 480,
     "th": 480,
     "added": "2026-12-23"
+  },
+  {
+    "id": "1076",
+    "title": "玻璃金字塔",
+    "cat": "建筑",
+    "file": "assets/photos/photo-1076.webp",
+    "thumb": "assets/photos/photo-1076-t.webp",
+    "author": "Samuel Zeller",
+    "page": "https://unsplash.com/photos/WlD3vixTVUg",
+    "source": "https://picsum.photos/id/1076",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-24"
+  },
+  {
+    "id": "659",
+    "title": "哈士奇",
+    "cat": "动物",
+    "file": "assets/photos/photo-659.webp",
+    "thumb": "assets/photos/photo-659-t.webp",
+    "author": "Alexander Dimitrov",
+    "page": "https://unsplash.com/photos/KGy1GFeKBu4",
+    "source": "https://picsum.photos/id/659",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-24"
+  },
+  {
+    "id": "364",
+    "title": "机场客机",
+    "cat": "器物",
+    "file": "assets/photos/photo-364.webp",
+    "thumb": "assets/photos/photo-364-t.webp",
+    "author": "José Martín",
+    "page": "https://unsplash.com/photos/Gauk-pFdvKk",
+    "source": "https://picsum.photos/id/364",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-24"
   }
 ];
-window.MH_PHOTO_META = {"source":"Lorem Picsum","sourceUrl":"https://picsum.photos","license":"Unsplash License","licenseUrl":"https://unsplash.com/license","licenseNote":"图片来自 Unsplash 摄影师并经 Lorem Picsum 分发，遵循 Unsplash License：可免费用于商业与非商业用途，无需事先许可；建议保留摄影师署名。","updated":"2026-12-23T10:13:06.994Z"};
+window.MH_PHOTO_META = {"source":"Lorem Picsum","sourceUrl":"https://picsum.photos","license":"Unsplash License","licenseUrl":"https://unsplash.com/license","licenseNote":"图片来自 Unsplash 摄影师并经 Lorem Picsum 分发，遵循 Unsplash License：可免费用于商业与非商业用途，无需事先许可；建议保留摄影师署名。","updated":"2026-12-24T10:29:03.473Z"};

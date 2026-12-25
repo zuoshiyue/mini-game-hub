@@ -1,51 +1,6 @@
 /* 自动生成，请勿手工编辑：由 tools/fetch_photos.mjs 维护 */
 window.MH_PHOTOS = [
   {
-    "id": "655",
-    "title": "蓝色面包车",
-    "cat": "器物",
-    "file": "assets/photos/photo-655.webp",
-    "thumb": "assets/photos/photo-655-t.webp",
-    "author": "Kyle Szegedi",
-    "page": "https://unsplash.com/photos/tRQfEwP5P_0",
-    "source": "https://picsum.photos/id/655",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16"
-  },
-  {
-    "id": "874",
-    "title": "水下潜水员",
-    "cat": "人物",
-    "file": "assets/photos/photo-874.webp",
-    "thumb": "assets/photos/photo-874-t.webp",
-    "author": "Christopher Campbell",
-    "page": "https://unsplash.com/photos/Cp-LUHPRpWM",
-    "source": "https://picsum.photos/id/874",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16"
-  },
-  {
-    "id": "837",
-    "title": "斗牛犬",
-    "cat": "动物",
-    "file": "assets/photos/photo-837.webp",
-    "thumb": "assets/photos/photo-837-t.webp",
-    "author": "Yamon  Figurs",
-    "page": "https://unsplash.com/photos/2zlxFmByClI",
-    "source": "https://picsum.photos/id/837",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16"
-  },
-  {
     "id": "486",
     "title": "复古打字机",
     "cat": "器物",
@@ -719,6 +674,51 @@ window.MH_PHOTOS = [
     "tw": 480,
     "th": 480,
     "added": "2026-12-24"
+  },
+  {
+    "id": "431",
+    "title": "拿铁与可颂",
+    "cat": "美食",
+    "file": "assets/photos/photo-431.webp",
+    "thumb": "assets/photos/photo-431-t.webp",
+    "author": "Carli Jean",
+    "page": "https://unsplash.com/photos/UWRqlJcDCXA",
+    "source": "https://picsum.photos/id/431",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-25"
+  },
+  {
+    "id": "288",
+    "title": "穹顶老城",
+    "cat": "建筑",
+    "file": "assets/photos/photo-288.webp",
+    "thumb": "assets/photos/photo-288-t.webp",
+    "author": "Stockholm",
+    "page": "https://unsplash.com/photos/eVBg7A07NGg",
+    "source": "https://picsum.photos/id/288",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-25"
+  },
+  {
+    "id": "953",
+    "title": "红色圆楼",
+    "cat": "建筑",
+    "file": "assets/photos/photo-953.webp",
+    "thumb": "assets/photos/photo-953-t.webp",
+    "author": "Alexandre Perotto",
+    "page": "https://unsplash.com/photos/zCevd81eJDU",
+    "source": "https://picsum.photos/id/953",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-25"
   }
 ];
-window.MH_PHOTO_META = {"source":"Lorem Picsum","sourceUrl":"https://picsum.photos","license":"Unsplash License","licenseUrl":"https://unsplash.com/license","licenseNote":"图片来自 Unsplash 摄影师并经 Lorem Picsum 分发，遵循 Unsplash License：可免费用于商业与非商业用途，无需事先许可；建议保留摄影师署名。","updated":"2026-12-24T10:29:03.473Z"};
+window.MH_PHOTO_META = {"source":"Lorem Picsum","sourceUrl":"https://picsum.photos","license":"Unsplash License","licenseUrl":"https://unsplash.com/license","licenseNote":"图片来自 Unsplash 摄影师并经 Lorem Picsum 分发，遵循 Unsplash License：可免费用于商业与非商业用途，无需事先许可；建议保留摄影师署名。","updated":"2026-12-25T10:41:06.680Z"};

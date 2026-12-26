@@ -1,51 +1,6 @@
 /* 自动生成，请勿手工编辑：由 tools/fetch_photos.mjs 维护 */
 window.MH_PHOTOS = [
   {
-    "id": "486",
-    "title": "复古打字机",
-    "cat": "器物",
-    "file": "assets/photos/photo-486.webp",
-    "thumb": "assets/photos/photo-486-t.webp",
-    "author": "Florian Klauer",
-    "page": "https://unsplash.com/photos/mk7D-4UCfmg",
-    "source": "https://picsum.photos/id/486",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16"
-  },
-  {
-    "id": "58",
-    "title": "海边灯塔",
-    "cat": "建筑",
-    "file": "assets/photos/photo-58.webp",
-    "thumb": "assets/photos/photo-58-t.webp",
-    "author": "Tony Naccarato",
-    "page": "https://unsplash.com/photos/-kEr-QltARg",
-    "source": "https://picsum.photos/id/58",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16"
-  },
-  {
-    "id": "306",
-    "title": "池中睡莲",
-    "cat": "器物",
-    "file": "assets/photos/photo-306.webp",
-    "thumb": "assets/photos/photo-306-t.webp",
-    "author": "Schicka",
-    "page": "https://unsplash.com/photos/6T7kfc3VitU",
-    "source": "https://picsum.photos/id/306",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16"
-  },
-  {
     "id": "21",
     "title": "红底高跟鞋",
     "cat": "器物",
@@ -719,6 +674,51 @@ window.MH_PHOTOS = [
     "tw": 480,
     "th": 480,
     "added": "2026-12-25"
+  },
+  {
+    "id": "193",
+    "title": "古典学院楼",
+    "cat": "建筑",
+    "file": "assets/photos/photo-193.webp",
+    "thumb": "assets/photos/photo-193-t.webp",
+    "author": "Vadim Sherbakov",
+    "page": "https://unsplash.com/photos/d6ebY-faOO0",
+    "source": "https://picsum.photos/id/193",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-26"
+  },
+  {
+    "id": "429",
+    "title": "一碗树莓",
+    "cat": "美食",
+    "file": "assets/photos/photo-429.webp",
+    "thumb": "assets/photos/photo-429-t.webp",
+    "author": "Glen Carrie",
+    "page": "https://unsplash.com/photos/FjjUVn_KHLU",
+    "source": "https://picsum.photos/id/429",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-26"
+  },
+  {
+    "id": "24",
+    "title": "摊开的书",
+    "cat": "器物",
+    "file": "assets/photos/photo-24.webp",
+    "thumb": "assets/photos/photo-24-t.webp",
+    "author": "Alejandro Escamilla",
+    "page": "https://unsplash.com/photos/cZhUxIQjILg",
+    "source": "https://picsum.photos/id/24",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-26"
   }
 ];
-window.MH_PHOTO_META = {"source":"Lorem Picsum","sourceUrl":"https://picsum.photos","license":"Unsplash License","licenseUrl":"https://unsplash.com/license","licenseNote":"图片来自 Unsplash 摄影师并经 Lorem Picsum 分发，遵循 Unsplash License：可免费用于商业与非商业用途，无需事先许可；建议保留摄影师署名。","updated":"2026-12-25T10:41:06.680Z"};
+window.MH_PHOTO_META = {"source":"Lorem Picsum","sourceUrl":"https://picsum.photos","license":"Unsplash License","licenseUrl":"https://unsplash.com/license","licenseNote":"图片来自 Unsplash 摄影师并经 Lorem Picsum 分发，遵循 Unsplash License：可免费用于商业与非商业用途，无需事先许可；建议保留摄影师署名。","updated":"2026-12-26T10:08:30.010Z"};

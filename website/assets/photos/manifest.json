@@ -4,7 +4,7 @@
   "license": "Unsplash License",
   "licenseUrl": "https://unsplash.com/license",
   "licenseNote": "图片来自 Unsplash 摄影师并经 Lorem Picsum 分发，遵循 Unsplash License：可免费用于商业与非商业用途，无需事先许可；建议保留摄影师署名。",
-  "updated": "2026-12-27T10:23:48.369Z",
+  "updated": "2026-12-28T11:39:46.109Z",
   "seen": [
     "11",
     "12",
@@ -104,51 +104,6 @@
     "1084"
   ],
   "photos": [
-    {
-      "id": "885",
-      "title": "青色打字机",
-      "cat": "器物",
-      "file": "assets/photos/photo-885.webp",
-      "thumb": "assets/photos/photo-885-t.webp",
-      "author": "Dustin Lee",
-      "page": "https://unsplash.com/photos/jLwVAUtLOAQ",
-      "source": "https://picsum.photos/id/885",
-      "w": 1200,
-      "h": 1200,
-      "tw": 480,
-      "th": 480,
-      "added": "2026-12-16"
-    },
-    {
-      "id": "1069",
-      "title": "橙色水母",
-      "cat": "动物",
-      "file": "assets/photos/photo-1069.webp",
-      "thumb": "assets/photos/photo-1069-t.webp",
-      "author": "Marat Gilyadzinov",
-      "page": "https://unsplash.com/photos/wpTWYBll4_w",
-      "source": "https://picsum.photos/id/1069",
-      "w": 1200,
-      "h": 1200,
-      "tw": 480,
-      "th": 480,
-      "added": "2026-12-16"
-    },
-    {
-      "id": "397",
-      "title": "彩色山城",
-      "cat": "建筑",
-      "file": "assets/photos/photo-397.webp",
-      "thumb": "assets/photos/photo-397-t.webp",
-      "author": "Jonas Lavoie-Levesque",
-      "page": "https://unsplash.com/photos/XnuFhviCGio",
-      "source": "https://picsum.photos/id/397",
-      "w": 1200,
-      "h": 1200,
-      "tw": 480,
-      "th": 480,
-      "added": "2026-12-16"
-    },
     {
       "id": "1003",
       "title": "林间小鹿",
@@ -823,6 +778,51 @@
       "tw": 480,
       "th": 480,
       "added": "2026-12-27"
+    },
+    {
+      "id": "1084",
+      "title": "沙地骆驼",
+      "cat": "动物",
+      "file": "assets/photos/photo-1084.webp",
+      "thumb": "assets/photos/photo-1084-t.webp",
+      "author": "Jay Ruzesky",
+      "page": "https://unsplash.com/photos/h13Y8vyIXNU",
+      "source": "https://picsum.photos/id/1084",
+      "w": 1200,
+      "h": 1200,
+      "tw": 480,
+      "th": 480,
+      "added": "2026-12-28"
+    },
+    {
+      "id": "22",
+      "title": "路口行人",
+      "cat": "人物",
+      "file": "assets/photos/photo-22.webp",
+      "thumb": "assets/photos/photo-22-t.webp",
+      "author": "Alejandro Escamilla",
+      "page": "https://unsplash.com/photos/du_OrQAA4r0",
+      "source": "https://picsum.photos/id/22",
+      "w": 1200,
+      "h": 1200,
+      "tw": 480,
+      "th": 480,
+      "added": "2026-12-28"
+    },
+    {
+      "id": "237",
+      "title": "木地板上的黑狗",
+      "cat": "动物",
+      "file": "assets/photos/photo-237.webp",
+      "thumb": "assets/photos/photo-237-t.webp",
+      "author": "André Spieker",
+      "page": "https://unsplash.com/photos/8wTPqxlnKM4",
+      "source": "https://picsum.photos/id/237",
+      "w": 1200,
+      "h": 1200,
+      "tw": 480,
+      "th": 480,
+      "added": "2026-12-28"
     }
   ]
 }

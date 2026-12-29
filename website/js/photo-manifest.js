@@ -1,51 +1,6 @@
 /* 自动生成，请勿手工编辑：由 tools/fetch_photos.mjs 维护 */
 window.MH_PHOTOS = [
   {
-    "id": "1003",
-    "title": "林间小鹿",
-    "cat": "动物",
-    "file": "assets/photos/photo-1003.webp",
-    "thumb": "assets/photos/photo-1003-t.webp",
-    "author": "E+N Photographies",
-    "page": "https://unsplash.com/photos/GYumuBnTqKc",
-    "source": "https://picsum.photos/id/1003",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16"
-  },
-  {
-    "id": "859",
-    "title": "红墙单车",
-    "cat": "器物",
-    "file": "assets/photos/photo-859.webp",
-    "thumb": "assets/photos/photo-859-t.webp",
-    "author": "Brennan Ehrhardt",
-    "page": "https://unsplash.com/photos/HALe2SmkWAI",
-    "source": "https://picsum.photos/id/859",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16"
-  },
-  {
-    "id": "718",
-    "title": "林间灰狼",
-    "cat": "动物",
-    "file": "assets/photos/photo-718.webp",
-    "thumb": "assets/photos/photo-718-t.webp",
-    "author": "Josh Felise",
-    "page": "https://unsplash.com/photos/mblYxasm0nk",
-    "source": "https://picsum.photos/id/718",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16"
-  },
-  {
     "id": "355",
     "title": "老式摄影机",
     "cat": "器物",
@@ -719,6 +674,51 @@ window.MH_PHOTOS = [
     "tw": 480,
     "th": 480,
     "added": "2026-12-28"
+  },
+  {
+    "id": "1027",
+    "title": "少女肖像",
+    "cat": "人物",
+    "file": "assets/photos/photo-1027.webp",
+    "thumb": "assets/photos/photo-1027-t.webp",
+    "author": "Roksolana Zasiadko",
+    "page": "https://unsplash.com/photos/LyeduBb2Auk",
+    "source": "https://picsum.photos/id/1027",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-29"
+  },
+  {
+    "id": "486",
+    "title": "复古打字机",
+    "cat": "器物",
+    "file": "assets/photos/photo-486.webp",
+    "thumb": "assets/photos/photo-486-t.webp",
+    "author": "Florian Klauer",
+    "page": "https://unsplash.com/photos/mk7D-4UCfmg",
+    "source": "https://picsum.photos/id/486",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-29"
+  },
+  {
+    "id": "837",
+    "title": "斗牛犬",
+    "cat": "动物",
+    "file": "assets/photos/photo-837.webp",
+    "thumb": "assets/photos/photo-837-t.webp",
+    "author": "Yamon  Figurs",
+    "page": "https://unsplash.com/photos/2zlxFmByClI",
+    "source": "https://picsum.photos/id/837",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-29"
   }
 ];
-window.MH_PHOTO_META = {"source":"Lorem Picsum","sourceUrl":"https://picsum.photos","license":"Unsplash License","licenseUrl":"https://unsplash.com/license","licenseNote":"图片来自 Unsplash 摄影师并经 Lorem Picsum 分发，遵循 Unsplash License：可免费用于商业与非商业用途，无需事先许可；建议保留摄影师署名。","updated":"2026-12-28T11:39:46.109Z"};
+window.MH_PHOTO_META = {"source":"Lorem Picsum","sourceUrl":"https://picsum.photos","license":"Unsplash License","licenseUrl":"https://unsplash.com/license","licenseNote":"图片来自 Unsplash 摄影师并经 Lorem Picsum 分发，遵循 Unsplash License：可免费用于商业与非商业用途，无需事先许可；建议保留摄影师署名。","updated":"2026-12-29T11:08:43.122Z"};

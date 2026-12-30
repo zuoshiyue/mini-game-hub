@@ -1,51 +1,6 @@
 /* 自动生成，请勿手工编辑：由 tools/fetch_photos.mjs 维护 */
 window.MH_PHOTOS = [
   {
-    "id": "355",
-    "title": "老式摄影机",
-    "cat": "器物",
-    "file": "assets/photos/photo-355.webp",
-    "thumb": "assets/photos/photo-355-t.webp",
-    "author": "Mario Calvo",
-    "page": "https://unsplash.com/photos/YOT6kS8YtEA",
-    "source": "https://picsum.photos/id/355",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16"
-  },
-  {
-    "id": "824",
-    "title": "田野菠萝",
-    "cat": "美食",
-    "file": "assets/photos/photo-824.webp",
-    "thumb": "assets/photos/photo-824-t.webp",
-    "author": "Pineapples",
-    "page": "https://unsplash.com/photos/t-W4_309hi8",
-    "source": "https://picsum.photos/id/824",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16"
-  },
-  {
-    "id": "310",
-    "title": "深海水母",
-    "cat": "动物",
-    "file": "assets/photos/photo-310.webp",
-    "thumb": "assets/photos/photo-310-t.webp",
-    "author": "Dominik Martin",
-    "page": "https://unsplash.com/photos/YxNW6SqiDD8",
-    "source": "https://picsum.photos/id/310",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16"
-  },
-  {
     "id": "326",
     "title": "手捧小碗",
     "cat": "器物",
@@ -719,6 +674,51 @@ window.MH_PHOTOS = [
     "tw": 480,
     "th": 480,
     "added": "2026-12-29"
+  },
+  {
+    "id": "885",
+    "title": "青色打字机",
+    "cat": "器物",
+    "file": "assets/photos/photo-885.webp",
+    "thumb": "assets/photos/photo-885-t.webp",
+    "author": "Dustin Lee",
+    "page": "https://unsplash.com/photos/jLwVAUtLOAQ",
+    "source": "https://picsum.photos/id/885",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-30"
+  },
+  {
+    "id": "1070",
+    "title": "复古车驾驶室",
+    "cat": "器物",
+    "file": "assets/photos/photo-1070.webp",
+    "thumb": "assets/photos/photo-1070-t.webp",
+    "author": "Sean Stratton",
+    "page": "https://unsplash.com/photos/3I5j50pIXvU",
+    "source": "https://picsum.photos/id/1070",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-30"
+  },
+  {
+    "id": "306",
+    "title": "池中睡莲",
+    "cat": "器物",
+    "file": "assets/photos/photo-306.webp",
+    "thumb": "assets/photos/photo-306-t.webp",
+    "author": "Schicka",
+    "page": "https://unsplash.com/photos/6T7kfc3VitU",
+    "source": "https://picsum.photos/id/306",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-30"
   }
 ];
-window.MH_PHOTO_META = {"source":"Lorem Picsum","sourceUrl":"https://picsum.photos","license":"Unsplash License","licenseUrl":"https://unsplash.com/license","licenseNote":"图片来自 Unsplash 摄影师并经 Lorem Picsum 分发，遵循 Unsplash License：可免费用于商业与非商业用途，无需事先许可；建议保留摄影师署名。","updated":"2026-12-29T11:08:43.122Z"};
+window.MH_PHOTO_META = {"source":"Lorem Picsum","sourceUrl":"https://picsum.photos","license":"Unsplash License","licenseUrl":"https://unsplash.com/license","licenseNote":"图片来自 Unsplash 摄影师并经 Lorem Picsum 分发，遵循 Unsplash License：可免费用于商业与非商业用途，无需事先许可；建议保留摄影师署名。","updated":"2026-12-30T10:50:52.863Z"};

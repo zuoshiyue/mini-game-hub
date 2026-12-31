@@ -1,51 +1,6 @@
 /* 自动生成，请勿手工编辑：由 tools/fetch_photos.mjs 维护 */
 window.MH_PHOTOS = [
   {
-    "id": "326",
-    "title": "手捧小碗",
-    "cat": "器物",
-    "file": "assets/photos/photo-326.webp",
-    "thumb": "assets/photos/photo-326-t.webp",
-    "author": "Dominik Martin",
-    "page": "https://unsplash.com/photos/JYFmYif4n70",
-    "source": "https://picsum.photos/id/326",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16"
-  },
-  {
-    "id": "798",
-    "title": "白色雏菊",
-    "cat": "自然",
-    "file": "assets/photos/photo-798.webp",
-    "thumb": "assets/photos/photo-798-t.webp",
-    "author": "Aaron Burden",
-    "page": "https://unsplash.com/photos/UvRMcIeXq9Y",
-    "source": "https://picsum.photos/id/798",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16"
-  },
-  {
-    "id": "550",
-    "title": "雾中远眺",
-    "cat": "人物",
-    "file": "assets/photos/photo-550.webp",
-    "thumb": "assets/photos/photo-550-t.webp",
-    "author": "Christopher Sardegna",
-    "page": "https://unsplash.com/photos/CMOa3H1SXG0",
-    "source": "https://picsum.photos/id/550",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16"
-  },
-  {
     "id": "823",
     "title": "红帽摄影师",
     "cat": "人物",
@@ -719,6 +674,51 @@ window.MH_PHOTOS = [
     "tw": 480,
     "th": 480,
     "added": "2026-12-30"
+  },
+  {
+    "id": "169",
+    "title": "草地小狗",
+    "cat": "动物",
+    "file": "assets/photos/photo-169.webp",
+    "thumb": "assets/photos/photo-169-t.webp",
+    "author": "Noel Lopez",
+    "page": "https://unsplash.com/photos/BjelfpszQDw",
+    "source": "https://picsum.photos/id/169",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-31"
+  },
+  {
+    "id": "1069",
+    "title": "橙色水母",
+    "cat": "动物",
+    "file": "assets/photos/photo-1069.webp",
+    "thumb": "assets/photos/photo-1069-t.webp",
+    "author": "Marat Gilyadzinov",
+    "page": "https://unsplash.com/photos/wpTWYBll4_w",
+    "source": "https://picsum.photos/id/1069",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-31"
+  },
+  {
+    "id": "437",
+    "title": "街角红砖楼",
+    "cat": "建筑",
+    "file": "assets/photos/photo-437.webp",
+    "thumb": "assets/photos/photo-437-t.webp",
+    "author": "Bonnie Meisels",
+    "page": "https://unsplash.com/photos/Y5uyOoct2pg",
+    "source": "https://picsum.photos/id/437",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2026-12-31"
   }
 ];
-window.MH_PHOTO_META = {"source":"Lorem Picsum","sourceUrl":"https://picsum.photos","license":"Unsplash License","licenseUrl":"https://unsplash.com/license","licenseNote":"图片来自 Unsplash 摄影师并经 Lorem Picsum 分发，遵循 Unsplash License：可免费用于商业与非商业用途，无需事先许可；建议保留摄影师署名。","updated":"2026-12-30T10:50:52.863Z"};
+window.MH_PHOTO_META = {"source":"Lorem Picsum","sourceUrl":"https://picsum.photos","license":"Unsplash License","licenseUrl":"https://unsplash.com/license","licenseNote":"图片来自 Unsplash 摄影师并经 Lorem Picsum 分发，遵循 Unsplash License：可免费用于商业与非商业用途，无需事先许可；建议保留摄影师署名。","updated":"2026-12-31T11:05:23.786Z"};

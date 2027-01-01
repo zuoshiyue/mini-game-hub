@@ -1,51 +1,6 @@
 /* 自动生成，请勿手工编辑：由 tools/fetch_photos.mjs 维护 */
 window.MH_PHOTOS = [
   {
-    "id": "823",
-    "title": "红帽摄影师",
-    "cat": "人物",
-    "file": "assets/photos/photo-823.webp",
-    "thumb": "assets/photos/photo-823-t.webp",
-    "author": "Benjamin Combs",
-    "page": "https://unsplash.com/photos/hiAdjnXZxl8",
-    "source": "https://picsum.photos/id/823",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16"
-  },
-  {
-    "id": "1011",
-    "title": "湖上独木舟",
-    "cat": "人物",
-    "file": "assets/photos/photo-1011.webp",
-    "thumb": "assets/photos/photo-1011-t.webp",
-    "author": "Roberto Nickson",
-    "page": "https://unsplash.com/photos/7BjmDICVloE",
-    "source": "https://picsum.photos/id/1011",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16"
-  },
-  {
-    "id": "129",
-    "title": "湖畔长椅",
-    "cat": "人物",
-    "file": "assets/photos/photo-129.webp",
-    "thumb": "assets/photos/photo-129-t.webp",
-    "author": "Charlie Foster",
-    "page": "https://unsplash.com/photos/A88emaZe7d8",
-    "source": "https://picsum.photos/id/129",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-16"
-  },
-  {
     "id": "45",
     "title": "街头嘟嘟车",
     "cat": "器物",
@@ -719,6 +674,51 @@ window.MH_PHOTOS = [
     "tw": 480,
     "th": 480,
     "added": "2026-12-31"
+  },
+  {
+    "id": "454",
+    "title": "手持相机",
+    "cat": "人物",
+    "file": "assets/photos/photo-454.webp",
+    "thumb": "assets/photos/photo-454-t.webp",
+    "author": "Mia Domenico",
+    "page": "https://unsplash.com/photos/1z1F5Qc30Bs",
+    "source": "https://picsum.photos/id/454",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2027-01-01"
+  },
+  {
+    "id": "21",
+    "title": "红底高跟鞋",
+    "cat": "器物",
+    "file": "assets/photos/photo-21.webp",
+    "thumb": "assets/photos/photo-21-t.webp",
+    "author": "Alejandro Escamilla",
+    "page": "https://unsplash.com/photos/jVb0mSn0LbE",
+    "source": "https://picsum.photos/id/21",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2027-01-01"
+  },
+  {
+    "id": "310",
+    "title": "深海水母",
+    "cat": "动物",
+    "file": "assets/photos/photo-310.webp",
+    "thumb": "assets/photos/photo-310-t.webp",
+    "author": "Dominik Martin",
+    "page": "https://unsplash.com/photos/YxNW6SqiDD8",
+    "source": "https://picsum.photos/id/310",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2027-01-01"
   }
 ];
-window.MH_PHOTO_META = {"source":"Lorem Picsum","sourceUrl":"https://picsum.photos","license":"Unsplash License","licenseUrl":"https://unsplash.com/license","licenseNote":"图片来自 Unsplash 摄影师并经 Lorem Picsum 分发，遵循 Unsplash License：可免费用于商业与非商业用途，无需事先许可；建议保留摄影师署名。","updated":"2026-12-31T11:05:23.786Z"};
+window.MH_PHOTO_META = {"source":"Lorem Picsum","sourceUrl":"https://picsum.photos","license":"Unsplash License","licenseUrl":"https://unsplash.com/license","licenseNote":"图片来自 Unsplash 摄影师并经 Lorem Picsum 分发，遵循 Unsplash License：可免费用于商业与非商业用途，无需事先许可；建议保留摄影师署名。","updated":"2027-01-01T11:13:04.701Z"};

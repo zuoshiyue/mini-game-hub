@@ -1,51 +1,6 @@
 /* 自动生成，请勿手工编辑：由 tools/fetch_photos.mjs 维护 */
 window.MH_PHOTOS = [
   {
-    "id": "45",
-    "title": "街头嘟嘟车",
-    "cat": "器物",
-    "file": "assets/photos/photo-45.webp",
-    "thumb": "assets/photos/photo-45-t.webp",
-    "author": "Alan Haverty",
-    "page": "https://unsplash.com/photos/-XA-fTYYfV0",
-    "source": "https://picsum.photos/id/45",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-17"
-  },
-  {
-    "id": "785",
-    "title": "手捧苔藓球",
-    "cat": "自然",
-    "file": "assets/photos/photo-785.webp",
-    "thumb": "assets/photos/photo-785-t.webp",
-    "author": "Jean Lakosnyk",
-    "page": "https://unsplash.com/photos/N9yFjkDc0vA",
-    "source": "https://picsum.photos/id/785",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-17"
-  },
-  {
-    "id": "1040",
-    "title": "山林城堡",
-    "cat": "建筑",
-    "file": "assets/photos/photo-1040.webp",
-    "thumb": "assets/photos/photo-1040-t.webp",
-    "author": "Rachel Davis",
-    "page": "https://unsplash.com/photos/tn2rBnvIl9I",
-    "source": "https://picsum.photos/id/1040",
-    "w": 1200,
-    "h": 1200,
-    "tw": 480,
-    "th": 480,
-    "added": "2026-12-17"
-  },
-  {
     "id": "104",
     "title": "捕梦网",
     "cat": "器物",
@@ -719,6 +674,51 @@ window.MH_PHOTOS = [
     "tw": 480,
     "th": 480,
     "added": "2027-01-01"
+  },
+  {
+    "id": "696",
+    "title": "橙色郁金香",
+    "cat": "自然",
+    "file": "assets/photos/photo-696.webp",
+    "thumb": "assets/photos/photo-696-t.webp",
+    "author": "Leigh Kendell",
+    "page": "https://unsplash.com/photos/-So60UAgCtU",
+    "source": "https://picsum.photos/id/696",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2027-01-02"
+  },
+  {
+    "id": "326",
+    "title": "手捧小碗",
+    "cat": "器物",
+    "file": "assets/photos/photo-326.webp",
+    "thumb": "assets/photos/photo-326-t.webp",
+    "author": "Dominik Martin",
+    "page": "https://unsplash.com/photos/JYFmYif4n70",
+    "source": "https://picsum.photos/id/326",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2027-01-02"
+  },
+  {
+    "id": "219",
+    "title": "路上的花豹",
+    "cat": "动物",
+    "file": "assets/photos/photo-219.webp",
+    "thumb": "assets/photos/photo-219-t.webp",
+    "author": "Martyn Seddon",
+    "page": "https://unsplash.com/photos/7iB4OZDlRok",
+    "source": "https://picsum.photos/id/219",
+    "w": 1200,
+    "h": 1200,
+    "tw": 480,
+    "th": 480,
+    "added": "2027-01-02"
   }
 ];
-window.MH_PHOTO_META = {"source":"Lorem Picsum","sourceUrl":"https://picsum.photos","license":"Unsplash License","licenseUrl":"https://unsplash.com/license","licenseNote":"图片来自 Unsplash 摄影师并经 Lorem Picsum 分发，遵循 Unsplash License：可免费用于商业与非商业用途，无需事先许可；建议保留摄影师署名。","updated":"2027-01-01T11:13:04.701Z"};
+window.MH_PHOTO_META = {"source":"Lorem Picsum","sourceUrl":"https://picsum.photos","license":"Unsplash License","licenseUrl":"https://unsplash.com/license","licenseNote":"图片来自 Unsplash 摄影师并经 Lorem Picsum 分发，遵循 Unsplash License：可免费用于商业与非商业用途，无需事先许可；建议保留摄影师署名。","updated":"2027-01-02T10:29:07.479Z"};
